@@ -126,6 +126,8 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;");
 }
 
+import { icon } from "./icons.js";
+
 export const payCss = `
 :root{--bg:#0b0713;--panel:#150f22;--line:#2a1f3d;--text:#f3edff;--muted:#a294c4;--accent:#a78bfa;--ok:#34d399}
 *{box-sizing:border-box}
@@ -134,6 +136,11 @@ body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#241a3a,var(--
 font:15px/1.6 system-ui,"Noto Sans Myanmar",sans-serif;min-height:100dvh;
 padding:max(20px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
 .wrap{max-width:520px;margin:0 auto}
+.icon{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:12px;
+background:linear-gradient(135deg,#7c3aed,#22d3ee);color:#fff;flex:0 0 auto;box-shadow:0 8px 20px rgba(124,58,237,.35)}
+.icon svg{width:19px;height:19px}
+.h{display:flex;align-items:center;gap:12px;margin:0 0 6px}
+.h h1{margin:0}
 h1{font-size:20px;margin:0 0 4px;line-height:1.3}
 .lead{color:var(--muted);font-size:13px;margin:0 0 18px;line-height:1.65}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
@@ -149,7 +156,8 @@ background:#1b1430;color:var(--text);cursor:pointer;font:inherit;text-align:cent
 .plan[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
 .plan-label{font-size:13px;color:var(--muted)}
 .plan-amount{font-weight:700}
-button.primary{width:100%;min-height:50px;margin-top:16px;padding:14px;border-radius:12px;border:0;
+button.primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+width:100%;min-height:50px;margin-top:16px;padding:14px;border-radius:12px;border:0;
 background:linear-gradient(135deg,#a78bfa,#7c3aed);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
 button.primary[disabled]{opacity:.5;cursor:not-allowed}
 ul{list-style:none;padding:0;margin:0}
@@ -157,7 +165,9 @@ li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bott
 li span{min-width:0;overflow-wrap:anywhere}
 .muted{color:var(--muted)}
 #msg{margin-top:12px;font-size:13px;min-height:20px;overflow-wrap:anywhere}
-a.back{display:inline-block;margin-top:14px;color:var(--muted);font-size:13px;text-decoration:none;padding:8px 0}
+a.back{display:inline-flex;align-items:center;gap:6px;margin-top:14px;color:var(--muted);
+font-size:13px;text-decoration:none;padding:10px 0}
+a.back svg{width:16px;height:16px}
 .free{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:10px 0 6px}
 .free-badge{font-size:15px;font-weight:700;color:#0b0713;background:var(--ok);padding:7px 16px;border-radius:999px}
 .free p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
@@ -208,7 +218,7 @@ export function paymentPage({ user, planList, payee, qr, payments, method = "KPa
 </head>
 <body>
 <div class="wrap">
-  <h1>💳 ငွေပေးချေမှု</h1>
+  <div class="h"><span class="icon">${icon("card", 18)}</span><h1>ငွေပေးချေမှု</h1></div>
   <p class="lead">QR ကို scan ပြီး ငွေလွှဲကာ အောက်က ခလုတ်ကို နှိပ်ပါ။ Admin အတည်ပြုပြီးရင် အကောင့် သက်တမ်း တိုးသွားပါမယ်။</p>
 
   <div class="card">
@@ -232,7 +242,7 @@ export function paymentPage({ user, planList, payee, qr, payments, method = "KPa
              <dt>လက်ခံသူ</dt><dd>${escapeHtml(payee)}</dd>
            </dl>
            ${single ? "" : `<div class="plans" id="plans">${options}</div>`}
-           <button class="primary" id="submit" ${single ? "" : "disabled"}>ငွေလွှဲပြီးပါပြီ — အတည်ပြုချက် တောင်းမည်</button>
+           <button class="primary" id="submit" ${single ? "" : "disabled"}>${icon("check", 18)}<span>ငွေလွှဲပြီးပါပြီ — အတည်ပြုချက် တောင်းမည်</span></button>
            <div id="msg"></div>`
     }
   </div>
@@ -242,7 +252,7 @@ export function paymentPage({ user, planList, payee, qr, payments, method = "KPa
     <ul>${history}</ul>
   </div>
 
-  <a class="back" href="/">← အကောင့် စာမျက်နှာ</a>
+  <a class="back" href="/">${icon("arrowLeft", 16)}<span>အကောင့် စာမျက်နှာ</span></a>
 </div>
 ${free ? "" : `<script>
 (function () {

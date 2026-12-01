@@ -1,3 +1,5 @@
+import { icon } from "./icons.js";
+
 export const stylesCss = `
 :root{--bg:#07050f;--panel:rgba(168,85,247,.10);--line:rgba(168,85,247,.28);
 --txt:#f5f3ff;--muted:#a79ac8;--neon:#a855f7;--cyan:#22d3ee;--ok:#34d399;--bad:#fb7185}
@@ -10,6 +12,13 @@ color:var(--txt);font-family:Inter,"Noto Sans Myanmar",system-ui,sans-serif;
 padding:max(24px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
 .wrap{max-width:520px;margin:0 auto}
 .brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;margin-bottom:18px;font-size:15px}
+.icon{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:12px;
+background:linear-gradient(135deg,#7c3aed,#22d3ee);color:#fff;flex:0 0 auto;box-shadow:0 8px 20px rgba(124,58,237,.35)}
+.icon svg{width:19px;height:19px}
+.icon.sm{width:30px;height:30px;border-radius:10px}
+.icon.sm svg{width:16px;height:16px}
+.h{display:flex;align-items:center;gap:12px;margin:0 0 6px}
+.h h1{margin:0}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--neon);box-shadow:0 0 14px var(--neon)}
 .thin{color:var(--muted);font-weight:400}
 .card{background:linear-gradient(160deg,rgba(168,85,247,.16),rgba(255,255,255,.03));
@@ -21,7 +30,8 @@ label{display:block;font-size:12px;color:var(--muted);margin:14px 0 6px;letter-s
 input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(168,85,247,.22);
 background:rgba(9,6,18,.72);color:var(--txt);font-size:16px;outline:none}
 input:focus{border-color:var(--neon);box-shadow:0 0 0 3px rgba(168,85,247,.18)}
-button{width:100%;min-height:48px;margin-top:16px;padding:13px;border:0;border-radius:12px;
+button{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+width:100%;min-height:48px;margin-top:16px;padding:13px;border:0;border-radius:12px;
 cursor:pointer;font-size:15px;font-weight:600;color:#fff;
 background:linear-gradient(120deg,#7c3aed,#a855f7 45%,#22d3ee)}
 button:disabled{opacity:.55;cursor:progress}
@@ -47,9 +57,14 @@ font-size:13px;border-bottom:1px dashed rgba(168,85,247,.18);padding-bottom:9px}
 .meta{margin-top:14px;font-size:11px;color:#7c6ba8;letter-spacing:.04em;text-align:center}
 .meta a{color:#c4b5fd;display:inline-block;padding:8px 4px}
 code{background:rgba(168,85,247,.16);padding:2px 6px;border-radius:6px;font-size:12px;overflow-wrap:anywhere}
-.ghost{display:block;width:100%;min-height:48px;margin-top:10px;padding:13px;border-radius:12px;
+.ghost{display:inline-flex;align-items:center;justify-content:center;gap:8px;
+width:100%;min-height:48px;margin-top:10px;padding:13px;border-radius:12px;
 text-align:center;text-decoration:none;font-size:14px;font-weight:600;
 background:transparent;border:1px solid rgba(168,85,247,.3);color:#c4b5fd}
+.ghost svg{opacity:.92}
+.linkbtn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:7px 12px;border-radius:11px;
+border:1px solid rgba(168,85,247,.28);background:rgba(168,85,247,.10);
+color:#c4b5fd;text-decoration:none;font-size:11px}
 @media (max-width:380px){
   body{padding-left:12px;padding-right:12px}
   .card{padding:16px;border-radius:16px}
@@ -71,7 +86,7 @@ export function pageHtml() {
 </head>
 <body>
 <div class="wrap">
-  <div class="brand"><span class="dot"></span>Myanmar <span class="thin">TTS App</span></div>
+  <div class="brand"><span class="icon">${icon("speaker", 18)}</span><span>Myanmar <span class="thin">TTS App</span></span></div>
   <div class="card">
     <h1 id="title">Create your account</h1>
     <p class="lead" id="lead">Gmail လိပ်စာ တကယ်ဟုတ်မဟုတ် ကုဒ်ပို့ပြီး စစ်ပါတယ်။</p>
@@ -114,13 +129,13 @@ export function pageHtml() {
         <div class="acct-row"><span>အခြေအနေ</span><b id="acct-status">—</b></div>
         <div class="acct-row"><span>သက်တမ်း</span><b id="acct-until">—</b></div>
       </div>
-      <a class="ghost hide" id="pay-link" href="/pay">💳 ငွေပေးချေရန်</a>
-      <button type="button" class="ghost" id="logout">Sign out</button>
+      <a class="ghost hide" id="pay-link" href="/pay">${icon("card", 18)}<span>ငွေပေးချေရန်</span></a>
+      <button type="button" class="ghost" id="logout">${icon("logout", 18)}<span>Sign out</span></button>
     </div>
 
     <div id="msg" class="msg hide"></div>
     <p class="meta" id="meta"></p>
-    <p class="meta"><a href="/download/">📱 Android APK ရယူရန်</a> · v2.0</p>
+    <p class="meta"><a class="linkbtn" href="/download/">${icon("download", 15)}<span>Android APK ရယူရန်</span></a> · v2.2</p>
   </div>
 </div>
 <script src="/app.js" defer></script>
