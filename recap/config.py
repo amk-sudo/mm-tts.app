@@ -4,7 +4,7 @@ from pathlib import Path
 BASE_DIR = Path(__file__).resolve().parent
 ROOT_DIR = BASE_DIR.parent
 
-APP_NAME = "Recap Studio"
+APP_NAME = "Myanmar TTS App"
 APP_TAGLINE = "Movie recap narration, rendered in Burmese and English."
 
 DATABASE_PATH = Path(os.environ.get("RECAP_DB", ROOT_DIR / ".data" / "recap.sqlite3"))

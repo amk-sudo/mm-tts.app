@@ -44,12 +44,12 @@ export function pageHtml() {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07050f">
-<title>Recap Studio · Accounts</title>
+<title>Myanmar TTS App · Accounts</title>
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
 <div class="wrap">
-  <div class="brand"><span class="dot"></span>Recap <span class="thin">Studio</span></div>
+  <div class="brand"><span class="dot"></span>Myanmar <span class="thin">TTS App</span></div>
   <div class="card">
     <h1 id="title">Create your account</h1>
     <p class="lead" id="lead">Gmail လိပ်စာ တကယ်ဟုတ်မဟုတ် ကုဒ်ပို့ပြီး စစ်ပါတယ်။</p>

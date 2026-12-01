@@ -77,7 +77,7 @@ HOME = """
   <div class="heroText">
     <span class="pill">◉ Burmese &amp; English narration engine</span>
     <h1>Turn a movie plot into a <span class="neon">cinematic recap</span> in minutes.</h1>
-    <p class="lead">Recap Studio is a narration workspace: write the beat sheet, pick a Burmese
+    <p class="lead">Myanmar TTS App is a narration workspace: write the beat sheet, pick a Burmese
     voice, and export a clean 24 kHz track. Access is approved by the operator through Telegram,
     and every render is metered by credits.</p>
     <div class="cta">
@@ -343,7 +343,7 @@ uvicorn recap.main:app --port 8001</code></pre>
 ABOUT = """
 <section class="phead">
   <h1>About</h1>
-  <p class="lead">Recap Studio က မြန်မာ creator တွေအတွက် movie recap narration ကို
+  <p class="lead">Myanmar TTS App က မြန်မာ creator တွေအတွက် movie recap narration ကို
   အမြန်ဆုံး ထုတ်နိုင်အောင် ဆောက်ထားတဲ့ workspace ပါ။</p>
 </section>
 

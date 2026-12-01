@@ -52,7 +52,7 @@ def _telegram(method: str, payload: dict) -> dict | None:
 def request_decision(store, user: dict) -> dict:
     """Send the accept/reject card to the operator chat (or the dev outbox)."""
     text = (
-        "🎬 New Recap Studio access request\n\n"
+        "🎬 New Myanmar TTS App access request\n\n"
         f"Name: {user['name'] or '—'}\n"
         f"Email: {user['email']}\n"
         f"Note: {user['note'] or '—'}\n"

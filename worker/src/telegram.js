@@ -195,7 +195,7 @@ export function formatUserList(title, users, nowSec) {
 
 export function formatStats(counts) {
   return [
-    "<b>📊 Recap Studio</b>",
+    "<b>📊 Myanmar TTS App</b>",
     "",
     `👥 Active: <b>${counts.active || 0}</b>`,
     `⏳ Pending: <b>${counts.pending || 0}</b>`,
@@ -208,7 +208,7 @@ export function formatStats(counts) {
 
 export function helpText() {
   return [
-    "<b>Recap Studio admin</b>",
+    "<b>Myanmar TTS App admin</b>",
     "",
     "/start — menu",
     "/users — active users",

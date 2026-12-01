@@ -20,7 +20,7 @@
 
   // Values below are set with `wrangler secret put <NAME>` — never commit them.
   "vars": {
-    "MAIL_FROM": "Recap Studio <no-reply@amkyaw-dev.workers.dev>",
+    "MAIL_FROM": "Myanmar TTS App <no-reply@amkyaw-dev.workers.dev>",
     "REQUIRE_GMAIL": "0",
     "DEV_MODE": "0"
   }

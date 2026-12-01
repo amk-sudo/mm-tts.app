@@ -1,4 +1,4 @@
-"""Recap Studio — movie recap narration workspace.
+"""Myanmar TTS App — movie recap narration workspace.
 
 Run with ``uvicorn recap.main:app``. The package root stays import-light so
 ``python -m recap.build`` works without the web stack.

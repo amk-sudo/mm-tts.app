@@ -466,7 +466,7 @@ async function handleCallbackQuery(env, query) {
     if (action === "help") {
       return editMessage(env, chatId, messageId, helpText(), MAIN_MENU);
     }
-    return editMessage(env, chatId, messageId, "<b>Recap Studio admin</b>", MAIN_MENU);
+    return editMessage(env, chatId, messageId, "<b>Myanmar TTS App admin</b>", MAIN_MENU);
   }
 
   if (namespace === "act") {
@@ -505,7 +505,7 @@ async function processTelegramUpdate(env, update) {
   switch (command) {
     case "/start":
     case "/menu":
-      return sendMessage(env, chatId, "<b>Recap Studio admin</b>\n\nMenu ကို ရွေးပါ။", MAIN_MENU);
+      return sendMessage(env, chatId, "<b>Myanmar TTS App admin</b>\n\nMenu ကို ရွေးပါ။", MAIN_MENU);
     case "/users":
       return sendMessage(env, chatId, formatUserList("👥 Active Users", await listUsers(env, "active"), now), MAIN_MENU);
     case "/pending":

@@ -120,7 +120,7 @@ class MyEngine(BaseEngine):
 Register it in `myanmar_tts/engines/__init__.py`; the API, UI, CLI, cache and
 job queue pick it up automatically.
 
-## Recap Studio app (`recap/`)
+## Myanmar TTS App app (`recap/`)
 
 A separate web app for movie-recap narration: Get Started (access request),
 Payment dashboard (credits + invoices), Speaker studio (the actual TTS), Docs
@@ -196,7 +196,7 @@ The model directory is mounted rather than baked into the image.
 ## Account worker (`worker/`)
 
 Cloudflare Worker that owns sign-up, e-mail verification and sessions for
-Recap Studio. It runs on Workers only — D1 for storage, KV for throttling —
+Myanmar TTS App. It runs on Workers only — D1 for storage, KV for throttling —
 with no external auth service.
 
 ```
