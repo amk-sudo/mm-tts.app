@@ -100,7 +100,7 @@ export function parseCallback(data) {
 }
 
 export function webhookUrl(origin) {
-  return `${String(origin || "").replace(/\/+$/, "")}/telegram/webhook`;
+  return `${String(origin || "").replace(/\/+$/, "")}/webhook`;
 }
 
 export function shouldRegister(currentUrl, targetUrl) {
@@ -108,9 +108,8 @@ export function shouldRegister(currentUrl, targetUrl) {
 }
 
 /**
- * Registers the Worker's own /telegram/webhook with Telegram. Runs on the first
- * request after a deploy and caches the result in KV so later requests skip the
- * API call. Never runs in local dev, where the origin is not reachable.
+ * Registers the Worker's own /webhook with Telegram. Only POST /api/telegram/setup
+ * calls this; the result is cached in KV for a day.
  */
 export async function ensureWebhook(env, origin) {
   const token = botToken(env);

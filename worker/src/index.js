@@ -678,7 +678,12 @@ export default {
       if (method === "POST" && path === "/api/auth/login") return handleLogin(request, env, ctx);
       if (method === "POST" && path === "/api/auth/logout") return handleLogout(request, env);
       if (method === "GET" && path === "/api/auth/me") return handleMe(request, env);
-      if (method === "POST" && path === "/telegram/webhook") return handleTelegramWebhook(request, env, ctx);
+      if (method === "POST" && (path === "/webhook" || path === "/telegram/webhook")) {
+        return handleTelegramWebhook(request, env, ctx);
+      }
+      if (method === "GET" && (path === "/webhook" || path === "/telegram/webhook")) {
+        return json({ ok: true, endpoint: "telegram webhook", method: "POST" });
+      }
       if (method === "GET" && path === "/api/telegram/status") return handleTelegramStatus(request, env);
       if (method === "POST" && path === "/api/telegram/setup") return handleTelegramSetup(request, env);
       if (method === "GET" && path === "/auth/google") return handleGoogleStart(request, env);

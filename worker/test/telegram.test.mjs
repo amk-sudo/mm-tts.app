@@ -95,13 +95,13 @@ test("the approval message names the applicant", () => {
 });
 
 test("the webhook url is built from the worker origin", () => {
-  assert.equal(webhookUrl("https://tts.example.workers.dev"), "https://tts.example.workers.dev/telegram/webhook");
-  assert.equal(webhookUrl("https://tts.example.workers.dev/"), "https://tts.example.workers.dev/telegram/webhook");
-  assert.equal(webhookUrl(""), "/telegram/webhook");
+  assert.equal(webhookUrl("https://tts.example.workers.dev"), "https://tts.example.workers.dev/webhook");
+  assert.equal(webhookUrl("https://tts.example.workers.dev/"), "https://tts.example.workers.dev/webhook");
+  assert.equal(webhookUrl(""), "/webhook");
 });
 
 test("registration is skipped only when the url already matches", () => {
-  assert.equal(shouldRegister("https://a.workers.dev/telegram/webhook", "https://a.workers.dev/telegram/webhook"), false);
-  assert.equal(shouldRegister("", "https://a.workers.dev/telegram/webhook"), true);
-  assert.equal(shouldRegister("https://old.workers.dev/telegram/webhook", "https://new.workers.dev/telegram/webhook"), true);
+  assert.equal(shouldRegister("https://a.workers.dev/webhook", "https://a.workers.dev/webhook"), false);
+  assert.equal(shouldRegister("", "https://a.workers.dev/webhook"), true);
+  assert.equal(shouldRegister("https://old.workers.dev/webhook", "https://new.workers.dev/webhook"), true);
 });
