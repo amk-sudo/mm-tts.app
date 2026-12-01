@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "myanmar-tts"
+version = "1.0.0"
+description = "Myanmar text-to-speech engine: pluggable engines, HTTP API, web UI and CLI"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.26,<3",
+    "onnxruntime>=1.23.2",
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+    "pydantic>=2",
+]
+
+[project.optional-dependencies]
+nara = ["misaki==0.9.4", "phonemizer-fork==3.3.2", "espeakng-loader==0.2.4"]
+f5 = ["f5-myanmar-tts==0.2.1", "soundfile"]
+recap = ["email-validator>=2"]
+dev = ["pytest>=8", "httpx>=0.27", "email-validator>=2"]
+
+[project.scripts]
+myanmar-tts = "myanmar_tts.cli:main"
+recap-build = "recap.build:main"
+
+[tool.setuptools]
+packages = ["myanmar_tts", "myanmar_tts.engines", "myanmar_tts.service", "nara", "recap"]
+
+[tool.setuptools.package-data]
+recap = ["ui/static/*.css", "ui/static/*.js", "ui/static/dist/*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
