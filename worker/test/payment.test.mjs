@@ -7,6 +7,7 @@ import {
   money,
   payeeName,
   paymentCaption,
+  methodLabel,
   paymentKeyboard,
   plans,
   qrImage,
@@ -14,18 +15,29 @@ import {
 
 const env = {};
 
-test("default plans cover a month, a quarter and a year", () => {
+test("by default there is a single KPay amount", () => {
   const list = plans(env);
-  assert.deepEqual(list.map((plan) => plan.id), ["1m", "3m", "1y"]);
-  assert.deepEqual(list.map((plan) => plan.amount), [5000, 12000, 40000]);
-  assert.equal(findPlan(env, "3m").months, 3);
+  assert.equal(list.length, 1);
+  assert.equal(list[0].id, "std");
+  assert.equal(list[0].amount, 5000);
+  assert.equal(list[0].months, 1);
+  assert.equal(findPlan(env, "std").amount, 5000);
   assert.equal(findPlan(env, "nope"), null);
+});
+
+test("the amount and method come from env", () => {
+  const custom = { PAYMENT_AMOUNT: "15000", PAYMENT_MONTHS: "3", PAYMENT_METHOD: "KPay" };
+  const [plan] = plans(custom);
+  assert.equal(plan.amount, 15000);
+  assert.equal(plan.months, 3);
+  assert.equal(plan.label, "KPay");
+  assert.equal(methodLabel({}), "KPay");
 });
 
 test("plans can be overridden with JSON", () => {
   const custom = { PAYMENT_PLANS: JSON.stringify([{ id: "w", label: "week", months: 1, amount: 1500 }]) };
   assert.deepEqual(plans(custom).map((plan) => plan.id), ["w"]);
-  assert.deepEqual(plans({ PAYMENT_PLANS: "not json" }).map((plan) => plan.id), ["1m", "3m", "1y"]);
+  assert.deepEqual(plans({ PAYMENT_PLANS: "not json" }).map((plan) => plan.id), ["std"]);
 });
 
 test("amounts are grouped with thousands separators", () => {
@@ -50,6 +62,7 @@ test("the caption names the payer, gmail, amount and payee", () => {
   assert.match(text, /Username : @aung/);
   assert.match(text, /Gmail    : aung@gmail\.com/);
   assert.match(text, /ပမာဏ     : 5,000 MMK/);
+  assert.match(text, /နည်းလမ်း   : KPay/);
   assert.match(text, /U AUNG MYO KYAW/);
 });
 

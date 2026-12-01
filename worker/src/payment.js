@@ -1,8 +1,6 @@
-const DEFAULT_PLANS = [
-  { id: "1m", label: "၁ လ", months: 1, amount: 5000 },
-  { id: "3m", label: "၃ လ", months: 3, amount: 12000 },
-  { id: "1y", label: "၁ နှစ်", months: 12, amount: 40000 },
-];
+const DEFAULT_AMOUNT = 5000;
+
+const DEFAULT_PLANS = [{ id: "std", label: "KPay", months: 1, amount: DEFAULT_AMOUNT }];
 
 export function plans(env) {
   if (env.PAYMENT_PLANS) {
@@ -13,7 +11,21 @@ export function plans(env) {
       /* fall through to defaults */
     }
   }
+  if (env.PAYMENT_AMOUNT) {
+    return [
+      {
+        id: "std",
+        label: methodLabel(env),
+        months: Number(env.PAYMENT_MONTHS || 1),
+        amount: Number(env.PAYMENT_AMOUNT),
+      },
+    ];
+  }
   return DEFAULT_PLANS;
+}
+
+export function methodLabel(env) {
+  return env.PAYMENT_METHOD || "KPay";
 }
 
 export function findPlan(env, id) {
@@ -36,14 +48,14 @@ export function money(amount, currency = "MMK") {
   return `${Number(amount || 0).toLocaleString("en-US")} ${currency}`;
 }
 
-export function paymentCaption({ user, plan, payee }) {
+export function paymentCaption({ user, plan, payee, method = "KPay" }) {
   return [
     "<b>💳 ငွေပေးချေမှု တောင်းဆိုချက်</b>",
     "",
     `<pre>Username : ${escapeHtml(userName(user))}
 Gmail    : ${escapeHtml(user.email)}
 ပမာဏ     : ${escapeHtml(money(plan.amount))}
-အစီအစဉ်    : ${escapeHtml(plan.label)}</pre>`,
+နည်းလမ်း   : ${escapeHtml(method)}</pre>`,
     "",
     `လက်ခံသူ — <b>${escapeHtml(payee)}</b>`,
     "QR ကို scan ပြီး ငွေလွှဲပါ။ လွှဲပြီးရင် ✅ နှိပ်ပါ။",
@@ -107,7 +119,8 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;");
 }
 
-export function paymentPage({ user, planList, payee, qr, payments }) {
+export function paymentPage({ user, planList, payee, qr, payments, method = "KPay" }) {
+  const single = planList.length === 1 ? planList[0] : null;
   const options = planList
     .map(
       (plan) =>
@@ -175,11 +188,12 @@ a.back{color:var(--muted);font-size:13px;text-decoration:none}
     <dl>
       <dt>Username</dt><dd>${escapeHtml(userName(user))}</dd>
       <dt>Login Gmail</dt><dd>${escapeHtml(user.email)}</dd>
-      <dt>ပမာဏ</dt><dd id="amount">—</dd>
+      <dt>ပမာဏ</dt><dd id="amount">${single ? escapeHtml(money(single.amount)) : "—"}</dd>
+      <dt>နည်းလမ်း</dt><dd>${escapeHtml(method)}</dd>
       <dt>လက်ခံသူ</dt><dd>${escapeHtml(payee)}</dd>
     </dl>
-    <div class="plans" id="plans">${options}</div>
-    <button class="primary" id="submit" disabled>ငွေလွှဲပြီးပါပြီ — အတည်ပြုချက် တောင်းမည်</button>
+    ${single ? "" : `<div class="plans" id="plans">${options}</div>`}
+    <button class="primary" id="submit" ${single ? "" : "disabled"}>ငွေလွှဲပြီးပါပြီ — အတည်ပြုချက် တောင်းမည်</button>
     <div id="msg"></div>
   </div>
 
@@ -192,7 +206,7 @@ a.back{color:var(--muted);font-size:13px;text-decoration:none}
 </div>
 <script>
 (function () {
-  var selected = null;
+  var selected = ${single ? JSON.stringify(single.id) : "null"};
   var msg = document.getElementById("msg");
   var submit = document.getElementById("submit");
   var amount = document.getElementById("amount");

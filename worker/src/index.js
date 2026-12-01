@@ -29,6 +29,7 @@ import {
   payeeName,
   paymentCaption,
   paymentKeyboard,
+  methodLabel,
   paymentPage,
   paymentResultText,
   plans,
@@ -656,6 +657,7 @@ async function handlePayPage(request, env) {
       planList: plans(env),
       payee: payeeName(env),
       qr: qrImage(env),
+      method: methodLabel(env),
       payments: await userPayments(env, user.id),
     }),
   );
@@ -668,6 +670,7 @@ async function handlePaymentInfo(request, env) {
     plans: plans(env),
     payee: payeeName(env),
     qr: qrImage(env),
+    method: methodLabel(env),
     user: publicUser(user),
     payments: await userPayments(env, user.id),
   });
@@ -676,7 +679,7 @@ async function handlePaymentInfo(request, env) {
 async function notifyAdminsPayment(env, user, payment) {
   const ids = adminIds(env);
   if (!ids.length) return;
-  const caption = paymentCaption({ user, plan: payment.plan, payee: payeeName(env) });
+  const caption = paymentCaption({ user, plan: payment.plan, payee: payeeName(env), method: methodLabel(env) });
   const keyboard = paymentKeyboard(payment.id);
   const photo = qrImage(env);
   await Promise.all(
