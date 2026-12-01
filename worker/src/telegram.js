@@ -143,11 +143,12 @@ export async function ensureWebhook(env, origin) {
 export async function webhookStatus(env) {
   const token = botToken(env);
   if (!token) return { ok: false, reason: "no_bot_token" };
-  const info = await tg(env, "getWebhookInfo", {});
+  const [info, me] = await Promise.all([tg(env, "getWebhookInfo", {}), tg(env, "getMe", {})]);
   if (!info.ok) return { ok: false, reason: info.description || "get_webhook_info_failed" };
   const result = info.result || {};
   return {
     ok: true,
+    bot: me.ok ? { id: me.result.id, username: me.result.username } : null,
     url: result.url || "",
     pending_updates: result.pending_update_count || 0,
     last_error: result.last_error_message || null,
