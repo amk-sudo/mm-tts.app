@@ -55,6 +55,7 @@ public class MainActivity extends Activity {
     private static final int SCREEN_ABOUT = 6;
 
     private static final String PREFS = "myanmar_tts";
+    private static final String NARA_MODEL_URL = "https://huggingface.co/YeeNyunn/nara-mini-v1";
     private static final String KEY_STARTED = "started";
     private static final String KEY_THEME = "theme";
     private static final String KEY_LANG = "lang";
@@ -72,7 +73,8 @@ public class MainActivity extends Activity {
                 "need_pay", "version", "server", "health", "request_sent", "i_paid", "qr_hint",
                 "tts_title", "tts_ready", "tts_missing", "chars", "history", "loading",
                 "not_signed_in", "welcome", "network_error", "features",
-                "engine", "system_voice", "nara", "voice", "nara_off", "generating", "play"
+                "engine", "system_voice", "nara", "voice", "nara_off", "generating", "play",
+                "model", "hf_open", "license", "nara_note"
         };
         String[][] values = {
                 {"မြန်မာ TTS", "Myanmar TTS"},
@@ -139,6 +141,11 @@ public class MainActivity extends Activity {
                         "Nara server not connected — set TTS_API_URL."},
                 {"ဖန်တီးနေသည်…", "Generating…"},
                 {"တီးမည်", "Play"},
+                {"မော်ဒယ်", "Model"},
+                {"Hugging Face မှာ ကြည့်ရန်", "Open on Hugging Face"},
+                {"လိုင်စင်", "License"},
+                {"Kokoro-based · မြန်မာ + English · အသံ ၄ မျိုး",
+                        "Kokoro-based · Burmese + English · 4 voices"},
         };
         for (int i = 0; i < keys.length; i++) TEXT.put(keys[i], values[i]);
     }
@@ -480,6 +487,17 @@ public class MainActivity extends Activity {
         ttsCard.addView(text(t("engine"), 13, MUTED));
         ttsCard.addView(engineRow());
         if ("nara".equals(ttsMode)) {
+            ttsCard.addView(row(t("model"), "YeeNyunn/nara-mini-v1"));
+            ttsCard.addView(row(t("license"), "Apache-2.0"));
+
+            TextView note = text(t("nara_note"), 12, MUTED);
+            note.setPadding(0, dp(2), 0, dp(4));
+            ttsCard.addView(note);
+
+            Button hf = button("🤗 " + t("hf_open"), false);
+            hf.setOnClickListener(v -> openUrl(NARA_MODEL_URL));
+            ttsCard.addView(hf);
+
             if (naraConfigured) {
                 ttsCard.addView(text(t("voice"), 13, MUTED));
                 ttsCard.addView(voiceRow());

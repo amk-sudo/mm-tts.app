@@ -135,7 +135,7 @@ export function pageHtml() {
 
     <div id="msg" class="msg hide"></div>
     <p class="meta" id="meta"></p>
-    <p class="meta"><a class="linkbtn" href="/download/">${icon("download", 15)}<span>Android APK ရယူရန်</span></a> · v2.4</p>
+    <p class="meta"><a class="linkbtn" href="/download/">${icon("download", 15)}<span>Android APK ရယူရန်</span></a> · v2.5</p>
   </div>
 </div>
 <script src="/app.js" defer></script>
