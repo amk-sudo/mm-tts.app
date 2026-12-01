@@ -658,10 +658,6 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const method = request.method.toUpperCase();
 
-    if (env.DEV_MODE !== "1") {
-      ctx.waitUntil(ensureWebhook(env, url.origin).catch(() => {}));
-    }
-
     try {
       if (method === "GET" && path === "/") return html(pageHtml());
       if (method === "GET" && path === "/styles.css") {

@@ -278,19 +278,21 @@ npx wrangler secret put TELEGRAM_CHAT_ID        # admin chat ids, comma separate
 npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
 ```
 
-The Worker registers its own webhook: the first request after a deploy calls
-`setWebhook` with its own origin and caches the result in KV for 24 hours, so
-there is no manual `curl` step. Inspect or force it:
+Register the webhook once after deploying — nothing happens automatically:
 
 ```bash
-curl https://tts.amkyaw-dev.workers.dev/api/telegram/status
-
 curl -X POST https://tts.amkyaw-dev.workers.dev/api/telegram/setup \
   -H "x-telegram-bot-api-secret-token: $TELEGRAM_WEBHOOK_SECRET"
 ```
 
-Auto-registration is skipped while `DEV_MODE=1`, so `wrangler dev` never points
-the real bot at localhost.
+Inspect it:
+
+```bash
+curl https://tts.amkyaw-dev.workers.dev/api/telegram/status
+```
+
+`POST /api/telegram/setup` is the only thing that calls `setWebhook`, so the bot
+never moves on its own; `DEV_MODE=1` never points the real bot at localhost.
 
 Only chat ids listed in `TELEGRAM_CHAT_ID` / `TELEGRAM_ADMIN_IDS` can use the
 bot; everything else gets a refusal.
