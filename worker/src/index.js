@@ -25,18 +25,7 @@ import {
   webhookStatus,
   webhookUrl,
 } from "./telegram.js";
-import {
-  findPlan,
-  formatPaymentTable,
-  payeeName,
-  paymentCaption,
-  paymentKeyboard,
-  methodLabel,
-  paymentPage,
-  paymentResultText,
-  plans,
-  qrImage,
-} from "./payment.js";
+import { findPlan, formatPaymentTable, payeeName, paymentCaption, paymentKeyboard, methodLabel, paymentPage, paymentResultText, plans, qrImage, payCss } from "./payment.js";
 import { applySchema } from "./schema.js";
 import { appJs, pageHtml, stylesCss } from "./ui.js";
 
@@ -948,6 +937,11 @@ export default {
       if (method === "GET" && path === "/") return html(pageHtml());
       if (method === "GET" && path === "/styles.css") {
         return new Response(stylesCss, {
+          headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=3600", ...SECURITY_HEADERS },
+        });
+      }
+      if (method === "GET" && path === "/pay.css") {
+        return new Response(payCss, {
           headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=3600", ...SECURITY_HEADERS },
         });
       }

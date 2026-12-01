@@ -2,39 +2,60 @@ export const stylesCss = `
 :root{--bg:#07050f;--panel:rgba(168,85,247,.10);--line:rgba(168,85,247,.28);
 --txt:#f5f3ff;--muted:#a79ac8;--neon:#a855f7;--cyan:#22d3ee;--ok:#34d399;--bad:#fb7185}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;background:
+html{-webkit-text-size-adjust:100%}
+body{margin:0;min-height:100dvh;background:
 radial-gradient(900px 520px at 12% -8%,rgba(168,85,247,.34),transparent 60%),
 radial-gradient(760px 460px at 92% 6%,rgba(34,211,238,.18),transparent 62%),var(--bg);
-color:var(--txt);font-family:Inter,"Noto Sans Myanmar",system-ui,sans-serif;padding:32px 18px}
+color:var(--txt);font-family:Inter,"Noto Sans Myanmar",system-ui,sans-serif;
+padding:max(24px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
 .wrap{max-width:520px;margin:0 auto}
-.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;margin-bottom:22px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:700;letter-spacing:.02em;margin-bottom:18px;font-size:15px}
 .dot{width:10px;height:10px;border-radius:50%;background:var(--neon);box-shadow:0 0 14px var(--neon)}
 .thin{color:var(--muted);font-weight:400}
 .card{background:linear-gradient(160deg,rgba(168,85,247,.16),rgba(255,255,255,.03));
-border:1px solid var(--line);border-radius:20px;padding:24px;backdrop-filter:blur(18px);
+border:1px solid var(--line);border-radius:18px;padding:20px;backdrop-filter:blur(18px);
 box-shadow:0 24px 60px rgba(10,4,24,.55)}
-h1{font-size:22px;margin:0 0 6px}
-p.lead{color:var(--muted);font-size:13px;margin:0 0 20px;line-height:1.6}
+h1{font-size:21px;margin:0 0 6px;line-height:1.3}
+p.lead{color:var(--muted);font-size:13px;margin:0 0 18px;line-height:1.65}
 label{display:block;font-size:12px;color:var(--muted);margin:14px 0 6px;letter-spacing:.04em}
 input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid rgba(168,85,247,.22);
-background:rgba(9,6,18,.72);color:var(--txt);font-size:15px;outline:none}
+background:rgba(9,6,18,.72);color:var(--txt);font-size:16px;outline:none}
 input:focus{border-color:var(--neon);box-shadow:0 0 0 3px rgba(168,85,247,.18)}
-button{width:100%;margin-top:18px;padding:14px;border:0;border-radius:12px;cursor:pointer;
-font-size:15px;font-weight:600;color:#fff;background:linear-gradient(120deg,#7c3aed,#a855f7 45%,#22d3ee)}
+button{width:100%;min-height:48px;margin-top:16px;padding:13px;border:0;border-radius:12px;
+cursor:pointer;font-size:15px;font-weight:600;color:#fff;
+background:linear-gradient(120deg,#7c3aed,#a855f7 45%,#22d3ee)}
 button:disabled{opacity:.55;cursor:progress}
-.tabs{display:flex;gap:8px;margin-bottom:18px}
-.tab{flex:1;padding:10px;border-radius:11px;border:1px solid rgba(168,85,247,.22);
+.tabs{display:flex;gap:6px;margin-bottom:16px;overflow-x:auto;scrollbar-width:none}
+.tabs::-webkit-scrollbar{display:none}
+.tab{flex:1 0 auto;min-width:86px;padding:10px 8px;border-radius:11px;border:1px solid rgba(168,85,247,.22);
 background:rgba(255,255,255,.02);color:var(--muted);font-size:13px;cursor:pointer;text-align:center}
 .tab.on{border-color:var(--neon);color:var(--txt);background:rgba(168,85,247,.18)}
-.hide{display:none}
+.hide{display:none!important}
 .msg{margin-top:16px;font-size:13px;line-height:1.6;padding:12px 14px;border-radius:12px;
-border:1px solid transparent}
+border:1px solid transparent;overflow-wrap:anywhere}
 .msg.ok{color:var(--ok);border-color:rgba(52,211,153,.4);background:rgba(52,211,153,.08)}
 .msg.bad{color:var(--bad);border-color:rgba(251,113,133,.4);background:rgba(251,113,133,.08)}
 .msg.info{color:#c4b5fd;border-color:rgba(168,85,247,.35);background:rgba(168,85,247,.10)}
-.meta{margin-top:14px;font-size:11px;color:#7c6ba8;letter-spacing:.04em}
-code{background:rgba(168,85,247,.16);padding:2px 6px;border-radius:6px;font-size:12px}
-.ghost{margin-top:10px;background:transparent;border:1px solid rgba(168,85,247,.3);color:#c4b5fd}
+.acct{display:grid;gap:10px;margin:4px 0 6px}
+.acct-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;
+font-size:13px;border-bottom:1px dashed rgba(168,85,247,.18);padding-bottom:9px}
+.acct-row span{color:var(--muted);flex:0 0 auto}
+.acct-row b{font-weight:600;text-align:right;overflow-wrap:anywhere;min-width:0}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:700}
+.pill.ok{background:rgba(52,211,153,.16);color:var(--ok)}
+.pill.warn{background:rgba(251,191,36,.16);color:#fbbf24}
+.meta{margin-top:14px;font-size:11px;color:#7c6ba8;letter-spacing:.04em;text-align:center}
+.meta a{color:#c4b5fd}
+code{background:rgba(168,85,247,.16);padding:2px 6px;border-radius:6px;font-size:12px;overflow-wrap:anywhere}
+.ghost{display:block;width:100%;min-height:48px;margin-top:10px;padding:13px;border-radius:12px;
+text-align:center;text-decoration:none;font-size:14px;font-weight:600;
+background:transparent;border:1px solid rgba(168,85,247,.3);color:#c4b5fd}
+@media (max-width:380px){
+  body{padding-left:12px;padding-right:12px}
+  .card{padding:16px;border-radius:16px}
+  h1{font-size:19px}
+  .tab{font-size:12px;min-width:78px}
+}
 `;
 
 export function pageHtml() {
@@ -87,8 +108,12 @@ export function pageHtml() {
     </form>
 
     <div id="signed" class="hide">
-      <p class="msg ok" id="signed-msg"></p>
-      <a class="ghost" href="/pay">💳 ငွေပေးချေရန်</a>
+      <div class="acct">
+        <div class="acct-row"><span>အကောင့်</span><b id="acct-email">—</b></div>
+        <div class="acct-row"><span>အခြေအနေ</span><b id="acct-status">—</b></div>
+        <div class="acct-row"><span>သက်တမ်း</span><b id="acct-until">—</b></div>
+      </div>
+      <a class="ghost hide" id="pay-link" href="/pay">💳 ငွေပေးချေရန်</a>
       <button type="button" class="ghost" id="logout">Sign out</button>
     </div>
 
@@ -143,14 +168,32 @@ export const appJs = `
     document.querySelectorAll("form[data-view]").forEach(function (f) { f.classList.add("hide"); });
     $("tabs").classList.add("hide");
     $("signed").classList.remove("hide");
+
     var pending = user.status && user.status !== "active";
-    $("signed-msg").textContent = pending
-      ? "⏳ Admin အတည်ပြုချက် စောင့်နေသည် — " + user.email
-      : "Signed in as " + user.email + (user.provider === "google" ? " (Google)" : "");
-    $("title").textContent = pending ? "Pending approval" : "You are verified";
+    var admin = user.is_admin || user.role === "admin";
+    var paid = Number(user.paid_until || 0) * 1000 > Date.now();
+    var until = user.paid_until
+      ? new Date(user.paid_until * 1000).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" })
+      : null;
+
+    $("acct-email").textContent = user.email + (user.provider === "google" ? " · Google" : "");
+    $("acct-status").innerHTML = pending
+      ? '<span class="pill warn">⏳ အတည်ပြုချက် စောင့်နေသည်</span>'
+      : admin
+        ? '<span class="pill ok">✅ Admin · အခမဲ့</span>'
+        : paid
+          ? '<span class="pill ok">✅ အသုံးပြုခွင့် ရှိသည်</span>'
+          : '<span class="pill warn">💳 ငွေပေးချေရန် လိုသည်</span>';
+    $("acct-until").textContent = admin ? "အခမဲ့ (အကန့်အသတ် မရှိ)" : until ? until : "—";
+
+    $("pay-link").classList.toggle("hide", admin || paid || pending);
+
+    $("title").textContent = pending ? "Pending approval" : admin ? "Admin အကောင့်" : "You are verified";
     $("lead").textContent = pending
       ? "Telegram bot ကနေ admin အတည်ပြုပြီးရင် အသုံးပြုနိုင်ပါမယ်။"
-      : "Gmail လိပ်စာ အတည်ပြုပြီးပါပြီ။";
+      : admin
+        ? "သင့်အကောင့်ကို အခမဲ့ အသုံးပြုနိုင်ပါတယ် — ငွေပေးချေရန် မလိုပါ။"
+        : "Gmail လိပ်စာ အတည်ပြုပြီးပါပြီ။";
   }
 
   document.querySelectorAll(".tab").forEach(function (tab) {

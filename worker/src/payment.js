@@ -126,6 +126,50 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;");
 }
 
+export const payCss = `
+:root{--bg:#0b0713;--panel:#150f22;--line:#2a1f3d;--text:#f3edff;--muted:#a294c4;--accent:#a78bfa;--ok:#34d399}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#241a3a,var(--bg));color:var(--text);
+font:15px/1.6 system-ui,"Noto Sans Myanmar",sans-serif;min-height:100dvh;
+padding:max(20px,env(safe-area-inset-top)) 16px calc(28px + env(safe-area-inset-bottom))}
+.wrap{max-width:520px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px;line-height:1.3}
+.lead{color:var(--muted);font-size:13px;margin:0 0 18px;line-height:1.65}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px;margin-bottom:14px}
+.qr{display:block;width:100%;max-width:280px;height:auto;margin:0 auto 14px;border-radius:12px;background:#fff;padding:10px}
+.qr.empty{max-width:280px;aspect-ratio:1;display:flex;align-items:center;justify-content:center;
+text-align:center;color:#4b3a6b;font-size:13px;background:#f4f1fb}
+dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px 14px;margin:0}
+dt{color:var(--muted);font-size:13px;white-space:nowrap}
+dd{margin:0;font-weight:600;overflow-wrap:anywhere}
+.plans{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin:16px 0 0}
+.plan{display:flex;flex-direction:column;gap:2px;padding:12px 10px;border-radius:12px;border:1px solid var(--line);
+background:#1b1430;color:var(--text);cursor:pointer;font:inherit;text-align:center}
+.plan[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.plan-label{font-size:13px;color:var(--muted)}
+.plan-amount{font-weight:700}
+button.primary{width:100%;min-height:50px;margin-top:16px;padding:14px;border-radius:12px;border:0;
+background:linear-gradient(135deg,#a78bfa,#7c3aed);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+button.primary[disabled]{opacity:.5;cursor:not-allowed}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+li span{min-width:0;overflow-wrap:anywhere}
+.muted{color:var(--muted)}
+#msg{margin-top:12px;font-size:13px;min-height:20px;overflow-wrap:anywhere}
+a.back{display:inline-block;margin-top:14px;color:var(--muted);font-size:13px;text-decoration:none;padding:8px 0}
+.free{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:10px 0 6px}
+.free-badge{font-size:15px;font-weight:700;color:#0b0713;background:var(--ok);padding:7px 16px;border-radius:999px}
+.free p{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+@media (max-width:380px){
+  body{padding-left:12px;padding-right:12px}
+  .card{padding:14px}
+  dl{grid-template-columns:1fr;gap:2px}
+  dt{font-size:12px;margin-top:8px}
+  h1{font-size:18px}
+}
+`;
+
 export function paymentPage({ user, planList, payee, qr, payments, method = "KPay", free = false }) {
   const single = planList.length === 1 ? planList[0] : null;
   const options = planList
@@ -149,7 +193,7 @@ export function paymentPage({ user, planList, payee, qr, payments, method = "KPa
     : "<li class=\"muted\">မရှိသေးပါ</li>";
 
   const qrBlock = qr
-    ? `<img class="qr" src="${escapeHtml(qr)}" alt="KPay QR" width="280" height="280"
+    ? `<img class="qr" src="${escapeHtml(qr)}" alt="KPay QR" loading="lazy"
          onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'qr empty',innerHTML:'QR ဖိုင် မတွေ့ပါ<br><small>public/payment/kpay/kpay.png</small>'}))" />`
     : `<div class="qr empty">QR မသတ်မှတ်ရသေးပါ<br /><small>PAYMENT_QR_URL ထည့်ပါ</small></div>`;
 
@@ -159,35 +203,7 @@ export function paymentPage({ user, planList, payee, qr, payments, method = "KPa
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ငွေပေးချေမှု · Myanmar TTS App</title>
-<style>
-:root{--bg:#0b0713;--panel:#150f22;--line:#2a1f3d;--text:#f3edff;--muted:#a294c4;--accent:#a78bfa;--ok:#34d399}
-*{box-sizing:border-box}
-body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#241a3a,var(--bg));color:var(--text);font:15px/1.6 system-ui,"Noto Sans Myanmar",sans-serif;min-height:100vh;padding:28px 16px}
-.wrap{max-width:520px;margin:0 auto}
-h1{font-size:20px;margin:0 0 4px}
-.lead{color:var(--muted);font-size:13px;margin:0 0 20px}
-.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
-.qr{display:block;margin:0 auto 16px;border-radius:12px;background:#fff;padding:10px}
-.qr.empty{width:280px;height:280px;display:flex;align-items:center;justify-content:center;text-align:center;color:#4b3a6b;font-size:13px;background:#f4f1fb}
-dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}
-dt{color:var(--muted);font-size:13px}
-dd{margin:0;font-weight:600;word-break:break-all}
-.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 0}
-.plan{display:flex;flex-direction:column;gap:2px;padding:12px 8px;border-radius:12px;border:1px solid var(--line);background:#1b1430;color:var(--text);cursor:pointer;font:inherit}
-.plan[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
-.plan-label{font-size:13px;color:var(--muted)}
-.plan-amount{font-weight:700}
-button.primary{width:100%;margin-top:16px;padding:13px;border-radius:12px;border:0;background:linear-gradient(135deg,#a78bfa,#7c3aed);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
-button.primary[disabled]{opacity:.5;cursor:not-allowed}
-ul{list-style:none;padding:0;margin:0}
-li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
-.muted{color:var(--muted)}
-#msg{margin-top:12px;font-size:13px;min-height:20px}
-a.back{color:var(--muted);font-size:13px;text-decoration:none}
-.free{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:8px 0 4px}
-.free-badge{font-size:15px;font-weight:700;color:#0b0713;background:var(--ok);padding:6px 14px;border-radius:999px}
-.free p{margin:0;color:var(--muted);font-size:13px}
-</style>
+<link rel="stylesheet" href="/pay.css" />
 </head>
 <body>
 <div class="wrap">
