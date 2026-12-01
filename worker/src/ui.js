@@ -88,6 +88,7 @@ export function pageHtml() {
 
     <div id="signed" class="hide">
       <p class="msg ok" id="signed-msg"></p>
+      <a class="ghost" href="/pay">💳 ငွေပေးချေရန်</a>
       <button type="button" class="ghost" id="logout">Sign out</button>
     </div>
 

@@ -56,6 +56,16 @@ export function editMessage(env, chatId, messageId, text, keyboard) {
   });
 }
 
+export function sendPhoto(env, chatId, photo, caption, keyboard) {
+  return tg(env, "sendPhoto", {
+    chat_id: chatId,
+    photo,
+    caption,
+    parse_mode: "HTML",
+    ...(keyboard ? { reply_markup: keyboard } : {}),
+  });
+}
+
 export function answerCallback(env, callbackId, text) {
   return tg(env, "answerCallbackQuery", { callback_query_id: callbackId, text });
 }
@@ -71,9 +81,10 @@ export const MAIN_MENU = {
       { text: "📊 Stats", callback_data: "menu:stats" },
     ],
     [
+      { text: "💳 Payments", callback_data: "menu:payments" },
       { text: "⚙️ Settings", callback_data: "menu:settings" },
-      { text: "ℹ️ Help", callback_data: "menu:help" },
     ],
+    [{ text: "ℹ️ Help", callback_data: "menu:help" }],
   ],
 };
 
@@ -106,31 +117,25 @@ export function webhookUrl(origin) {
   return `${String(origin || "").replace(/\/+$/, "")}/webhook`;
 }
 
-export function shouldRegister(currentUrl, targetUrl) {
-  return String(currentUrl || "") !== String(targetUrl || "");
-}
-
 /**
  * Registers the Worker's own /webhook with Telegram. Only POST /api/telegram/setup
  * calls this; the result is cached in KV for a day.
  */
+export function webhookStamp(target, secret) {
+  return `${target}#${secret ? "1" : "0"}`;
+}
+
 export async function ensureWebhook(env, origin) {
   const token = botToken(env);
   if (!token) return { ok: false, reason: "no_bot_token" };
 
   const target = webhookUrl(origin);
   const cacheKey = "tg:webhook:url";
-  if ((await env.TTS_KV.get(cacheKey)) === target) {
-    return { ok: true, url: target, cached: true };
-  }
+  const stamp = webhookStamp(target, env.TELEGRAM_WEBHOOK_SECRET);
 
-  const info = await tg(env, "getWebhookInfo", {});
-  if (!info.ok) {
-    return { ok: false, reason: info.description || "get_webhook_info_failed", url: target };
-  }
-  if (!shouldRegister(info.result?.url, target)) {
-    await env.TTS_KV.put(cacheKey, target, { expirationTtl: 86400 });
-    return { ok: true, url: target, already: true };
+  // The stamp also covers the secret, so adding or rotating it re-registers.
+  if ((await env.TTS_KV.get(cacheKey)) === stamp) {
+    return { ok: true, url: target, cached: true };
   }
 
   const payload = { url: target, allowed_updates: ["message", "callback_query"] };
@@ -139,7 +144,7 @@ export async function ensureWebhook(env, origin) {
   if (!result.ok) {
     return { ok: false, reason: result.description || "set_webhook_failed", url: target };
   }
-  await env.TTS_KV.put(cacheKey, target, { expirationTtl: 86400 });
+  await env.TTS_KV.put(cacheKey, stamp, { expirationTtl: 86400 });
   return { ok: true, url: target, registered: true };
 }
 
@@ -271,6 +276,9 @@ export function helpText() {
     "/online — ၅ မိနစ်အတွင်း ဝင်ထားသူများ",
     "/stats — အနှစ်ချုပ်",
     "/settings — စနစ် အခြေအနေ",
+    "/payments — ငွေပေးချေမှု တောင်းဆိုချက်များ",
+    "",
+    "အသုံးပြုသူများ <code>/pay</code> စာမျက်နှာမှာ QR scan ပြီး ငွေလွှဲနိုင်ပါတယ်။",
     "",
     "Register တောင်းဆိုမှု တစ်ခု ဝင်လာတိုင်း ✅ / ❌ / 🗑 ခလုတ်တွေ ပါတဲ့ message ရောက်ပါမယ်။",
   ].join("\n");

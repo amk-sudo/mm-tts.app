@@ -18,10 +18,22 @@ import {
   listKeyboard,
   parseCallback,
   sendMessage,
+  sendPhoto,
   userKeyboard,
   webhookStatus,
   webhookUrl,
 } from "./telegram.js";
+import {
+  findPlan,
+  formatPaymentTable,
+  payeeName,
+  paymentCaption,
+  paymentKeyboard,
+  paymentPage,
+  paymentResultText,
+  plans,
+  qrImage,
+} from "./payment.js";
 import { applySchema } from "./schema.js";
 import { appJs, pageHtml, stylesCss } from "./ui.js";
 
@@ -505,6 +517,9 @@ async function handleCallbackQuery(env, query) {
     if (action === "settings") {
       return editMessage(env, chatId, messageId, await settingsText(env), MAIN_MENU);
     }
+    if (action === "payments") {
+      return editMessage(env, chatId, messageId, formatPaymentTable("💳 Pending payments", await pendingPayments(env)), MAIN_MENU);
+    }
     if (action === "help") {
       return editMessage(env, chatId, messageId, helpText(), MAIN_MENU);
     }
@@ -524,6 +539,20 @@ async function handleCallbackQuery(env, query) {
     const labels = { accept: "✅ လက်ခံပြီး", reject: "❌ ငြင်းပယ်ပြီး", delete: "🗑 ပျက်ဖျက်ပြီး" };
     await answerCallback(env, query.id, labels[action]);
     return editMessage(env, chatId, messageId, actionResultText(action, updated, adminName), userKeyboard(id, updated.status));
+  }
+
+  if (namespace === "pay") {
+    if (!["ok", "no"].includes(action)) {
+      await answerCallback(env, query.id, "Unknown action");
+      return;
+    }
+    const payment = await applyPaymentDecision(env, action, id, adminName);
+    if (!payment) {
+      await answerCallback(env, query.id, "Payment မတွေ့ပါ");
+      return;
+    }
+    await answerCallback(env, query.id, action === "ok" ? "✅ အတည်ပြုပြီး" : "❌ ငြင်းပယ်ပြီး");
+    return editMessage(env, chatId, messageId, paymentResultText(action, payment, payment, adminName));
   }
 
   await answerCallback(env, query.id, "Unknown command");
@@ -558,6 +587,8 @@ async function processTelegramUpdate(env, update) {
       return sendMessage(env, chatId, await statsText(env), MAIN_MENU);
     case "/settings":
       return sendMessage(env, chatId, await settingsText(env), MAIN_MENU);
+    case "/payments":
+      return sendMessage(env, chatId, formatPaymentTable("💳 Pending payments", await pendingPayments(env)), MAIN_MENU);
     default:
       return sendMessage(env, chatId, helpText(), MAIN_MENU);
   }
@@ -605,6 +636,113 @@ async function handleTelegramSetup(request, env) {
   const result = await ensureWebhook(env, new URL(request.url).origin);
   const status = await webhookStatus(env);
   return json({ setup: result, status }, result.ok ? 200 : 502);
+}
+
+async function userPayments(env, userId, limit = 10) {
+  const { results } = await env.TTS_DB.prepare(
+    "SELECT * FROM payments WHERE user_id = ? ORDER BY created_at DESC LIMIT ?",
+  )
+    .bind(userId, limit)
+    .all();
+  return results || [];
+}
+
+async function handlePayPage(request, env) {
+  const user = await currentUser(request, env);
+  if (!user) return new Response(null, { status: 302, headers: { location: "/" } });
+  return html(
+    paymentPage({
+      user,
+      planList: plans(env),
+      payee: payeeName(env),
+      qr: qrImage(env),
+      payments: await userPayments(env, user.id),
+    }),
+  );
+}
+
+async function handlePaymentInfo(request, env) {
+  const user = await currentUser(request, env);
+  if (!user) return fail("unauthenticated", "Sign in လုပ်ပါ။", 401);
+  return json({
+    plans: plans(env),
+    payee: payeeName(env),
+    qr: qrImage(env),
+    user: publicUser(user),
+    payments: await userPayments(env, user.id),
+  });
+}
+
+async function notifyAdminsPayment(env, user, payment) {
+  const ids = adminIds(env);
+  if (!ids.length) return;
+  const caption = paymentCaption({ user, plan: payment.plan, payee: payeeName(env) });
+  const keyboard = paymentKeyboard(payment.id);
+  const photo = qrImage(env);
+  await Promise.all(
+    ids.map((chatId) =>
+      (photo
+        ? sendPhoto(env, chatId, photo, caption, keyboard)
+        : sendMessage(env, chatId, caption, keyboard)
+      ).catch(() => {}),
+    ),
+  );
+}
+
+async function handlePaymentCreate(request, env, ctx) {
+  const user = await currentUser(request, env);
+  if (!user) return fail("unauthenticated", "Sign in လုပ်ပါ။", 401);
+
+  const body = await readJson(request);
+  const plan = findPlan(env, body.plan);
+  if (!plan) return fail("bad_plan", "အစီအစဉ် မမှန်ပါ။", 400);
+
+  const open = await env.TTS_DB.prepare(
+    "SELECT id FROM payments WHERE user_id = ? AND status = 'pending' LIMIT 1",
+  )
+    .bind(user.id)
+    .first();
+  if (open) return fail("payment_pending", "အတည်ပြုချက် စောင့်နေတဲ့ တောင်းဆိုမှု ရှိပြီးသားပါ။", 409);
+
+  const id = uuid();
+  const now = Math.floor(Date.now() / 1000);
+  await env.TTS_DB.prepare(
+    "INSERT INTO payments (id, user_id, plan_id, months, amount, status, created_at) VALUES (?, ?, ?, ?, ?, 'pending', ?)",
+  )
+    .bind(id, user.id, plan.id, plan.months || 1, plan.amount, now)
+    .run();
+
+  ctx.waitUntil(notifyAdminsPayment(env, user, { id, plan }));
+  return json({ ok: true, payment: { id, amount: plan.amount, plan: plan.id, status: "pending" } });
+}
+
+async function applyPaymentDecision(env, action, paymentId, adminName) {
+  const now = Math.floor(Date.now() / 1000);
+  const status = action === "ok" ? "confirmed" : "rejected";
+  await env.TTS_DB.prepare("UPDATE payments SET status = ?, confirmed_at = ?, confirmed_by = ? WHERE id = ?")
+    .bind(status, now, adminName, paymentId)
+    .run();
+
+  if (action === "ok") {
+    const payment = await env.TTS_DB.prepare("SELECT * FROM payments WHERE id = ?").bind(paymentId).first();
+    const user = await env.TTS_DB.prepare("SELECT paid_until FROM users WHERE id = ?").bind(payment.user_id).first();
+    const base = Math.max(now, Number(user?.paid_until || 0));
+    const until = base + Number(payment.months || 1) * 30 * 86400;
+    await env.TTS_DB.prepare("UPDATE users SET paid_until = ? WHERE id = ?").bind(until, payment.user_id).run();
+  }
+
+  return env.TTS_DB.prepare(
+    "SELECT p.*, u.email, u.telegram_username, u.display_name FROM payments p JOIN users u ON u.id = p.user_id WHERE p.id = ?",
+  )
+    .bind(paymentId)
+    .first();
+}
+
+async function pendingPayments(env) {
+  const { results } = await env.TTS_DB.prepare(
+    "SELECT p.*, u.email FROM payments p JOIN users u ON u.id = p.user_id WHERE p.status = 'pending' ORDER BY p.created_at DESC LIMIT 20",
+  ).all();
+  return results || [];
 }
 
 async function handleGoogleStart(request, env) {
@@ -744,6 +882,9 @@ export default {
       if (method === "GET" && (path === "/webhook" || path === "/telegram/webhook")) {
         return json({ ok: true, endpoint: "telegram webhook", method: "POST" });
       }
+      if (method === "GET" && path === "/pay") return handlePayPage(request, env);
+      if (method === "GET" && path === "/api/payment") return handlePaymentInfo(request, env);
+      if (method === "POST" && path === "/api/payment") return handlePaymentCreate(request, env, ctx);
       if (method === "GET" && path === "/api/telegram/status") return handleTelegramStatus(request, env);
       if (method === "POST" && path === "/api/telegram/setup") return handleTelegramSetup(request, env);
       if (method === "POST" && path === "/api/admin/migrate") return handleMigrate(request, env);

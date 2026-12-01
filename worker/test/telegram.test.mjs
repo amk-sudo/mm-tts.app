@@ -12,7 +12,7 @@ import {
   isAdmin,
   parseCallback,
   presence,
-  shouldRegister,
+  webhookStamp,
   userKeyboard,
   webhookUrl,
 } from "../src/telegram.js";
@@ -110,13 +110,14 @@ test("approval keyboards carry accept, reject and delete actions", () => {
   assert.ok(active.includes("act:delete:u-1"));
 });
 
-test("the main menu exposes the six admin views", () => {
+test("the main menu exposes the seven admin views", () => {
   const data = MAIN_MENU.inline_keyboard.flat().map((button) => button.callback_data);
   assert.deepEqual(data, [
     "menu:users",
     "menu:pending",
     "menu:online",
     "menu:stats",
+    "menu:payments",
     "menu:settings",
     "menu:help",
   ]);
@@ -148,8 +149,9 @@ test("the webhook url is built from the worker origin", () => {
   assert.equal(webhookUrl(""), "/webhook");
 });
 
-test("registration is skipped only when the url already matches", () => {
-  assert.equal(shouldRegister("https://a.workers.dev/webhook", "https://a.workers.dev/webhook"), false);
-  assert.equal(shouldRegister("", "https://a.workers.dev/webhook"), true);
-  assert.equal(shouldRegister("https://old.workers.dev/webhook", "https://new.workers.dev/webhook"), true);
+test("the cache stamp covers both the url and the secret", () => {
+  const url = "https://a.workers.dev/webhook";
+  assert.equal(webhookStamp(url, ""), `${url}#0`);
+  assert.equal(webhookStamp(url, "s3cret"), `${url}#1`);
+  assert.notEqual(webhookStamp(url, ""), webhookStamp(url, "s3cret"));
 });

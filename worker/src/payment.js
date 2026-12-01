@@ -1,0 +1,237 @@
+const DEFAULT_PLANS = [
+  { id: "1m", label: "၁ လ", months: 1, amount: 5000 },
+  { id: "3m", label: "၃ လ", months: 3, amount: 12000 },
+  { id: "1y", label: "၁ နှစ်", months: 12, amount: 40000 },
+];
+
+export function plans(env) {
+  if (env.PAYMENT_PLANS) {
+    try {
+      const parsed = JSON.parse(env.PAYMENT_PLANS);
+      if (Array.isArray(parsed) && parsed.length) return parsed;
+    } catch {
+      /* fall through to defaults */
+    }
+  }
+  return DEFAULT_PLANS;
+}
+
+export function findPlan(env, id) {
+  return plans(env).find((plan) => plan.id === id) || null;
+}
+
+export function payeeName(env) {
+  return env.PAYMENT_NAME || "U AUNG MYO KYAW";
+}
+
+export function qrImage(env) {
+  if (env.PAYMENT_QR_URL) return env.PAYMENT_QR_URL;
+  if (env.PAYMENT_QR_DATA) {
+    return `https://api.qrserver.com/v1/create-qr-code/?size=420x420&data=${encodeURIComponent(env.PAYMENT_QR_DATA)}`;
+  }
+  return "";
+}
+
+export function money(amount, currency = "MMK") {
+  return `${Number(amount || 0).toLocaleString("en-US")} ${currency}`;
+}
+
+export function paymentCaption({ user, plan, payee }) {
+  return [
+    "<b>💳 ငွေပေးချေမှု တောင်းဆိုချက်</b>",
+    "",
+    `<pre>Username : ${escapeHtml(userName(user))}
+Gmail    : ${escapeHtml(user.email)}
+ပမာဏ     : ${escapeHtml(money(plan.amount))}
+အစီအစဉ်    : ${escapeHtml(plan.label)}</pre>`,
+    "",
+    `လက်ခံသူ — <b>${escapeHtml(payee)}</b>`,
+    "QR ကို scan ပြီး ငွေလွှဲပါ။ လွှဲပြီးရင် ✅ နှိပ်ပါ။",
+  ].join("\n");
+}
+
+export function paymentKeyboard(paymentId) {
+  return {
+    inline_keyboard: [
+      [
+        { text: "✅ အတည်ပြု", callback_data: `pay:ok:${paymentId}` },
+        { text: "❌ ငြင်းပယ်", callback_data: `pay:no:${paymentId}` },
+      ],
+    ],
+  };
+}
+
+export function paymentResultText(action, payment, user, adminName) {
+  const label = action === "ok" ? "✅ အတည်ပြုပြီး" : "❌ ငြင်းပယ်ပြီး";
+  return [
+    `<b>${label}</b>`,
+    "",
+    `<pre>Username : ${escapeHtml(userName(user))}
+Gmail    : ${escapeHtml(user.email)}
+ပမာဏ     : ${escapeHtml(money(payment.amount))}
+အခြေအနေ   : ${payment.status}</pre>`,
+    adminName ? `<i>by ${escapeHtml(adminName)}</i>` : "",
+  ]
+    .filter(Boolean)
+    .join("\n");
+}
+
+export function formatPaymentRow(index, payment) {
+  const date = new Date(Number(payment.created_at || 0) * 1000).toISOString().slice(0, 10);
+  return [
+    String(index).padStart(2, " "),
+    String(payment.email || "").padEnd(26, " ").slice(0, 26),
+    money(payment.amount).padStart(12, " "),
+    date,
+    payment.status,
+  ].join(" ");
+}
+
+export function formatPaymentTable(title, payments) {
+  if (!payments.length) return `<b>${title}</b>\n\n<i>တောင်းဆိုမှု မရှိပါ။</i>`;
+  const header = ["#", "Gmail".padEnd(26, " "), "ပမာဏ".padStart(12, " "), "Date      ", "Status"].join(" ");
+  const rows = payments.map((payment, index) => formatPaymentRow(index + 1, payment));
+  return `<b>${title}</b>\n<pre>${escapeHtml([header, "─".repeat(header.length), ...rows].join("\n"))}</pre>`;
+}
+
+export function userName(user) {
+  if (user?.telegram_username) return `@${user.telegram_username}`;
+  if (user?.display_name) return user.display_name;
+  return String(user?.email || "").split("@")[0];
+}
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+export function paymentPage({ user, planList, payee, qr, payments }) {
+  const options = planList
+    .map(
+      (plan) =>
+        `<button class="plan" data-plan="${escapeHtml(plan.id)}" data-amount="${plan.amount}">
+           <span class="plan-label">${escapeHtml(plan.label)}</span>
+           <span class="plan-amount">${escapeHtml(money(plan.amount))}</span>
+         </button>`,
+    )
+    .join("");
+
+  const history = payments.length
+    ? payments
+        .map(
+          (payment) =>
+            `<li><span>${escapeHtml(money(payment.amount))} · ${escapeHtml(payment.status)}</span>
+             <span class="muted">${new Date(payment.created_at * 1000).toISOString().slice(0, 10)}</span></li>`,
+        )
+        .join("")
+    : "<li class=\"muted\">မရှိသေးပါ</li>";
+
+  const qrBlock = qr
+    ? `<img class="qr" src="${escapeHtml(qr)}" alt="Payment QR" width="280" height="280" />`
+    : `<div class="qr empty">QR မသတ်မှတ်ရသေးပါ<br /><small>PAYMENT_QR_URL ထည့်ပါ</small></div>`;
+
+  return `<!doctype html>
+<html lang="my">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ငွေပေးချေမှု · Myanmar TTS App</title>
+<style>
+:root{--bg:#0b0713;--panel:#150f22;--line:#2a1f3d;--text:#f3edff;--muted:#a294c4;--accent:#a78bfa;--ok:#34d399}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#241a3a,var(--bg));color:var(--text);font:15px/1.6 system-ui,"Noto Sans Myanmar",sans-serif;min-height:100vh;padding:28px 16px}
+.wrap{max-width:520px;margin:0 auto}
+h1{font-size:20px;margin:0 0 4px}
+.lead{color:var(--muted);font-size:13px;margin:0 0 20px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:20px;margin-bottom:16px}
+.qr{display:block;margin:0 auto 16px;border-radius:12px;background:#fff;padding:10px}
+.qr.empty{width:280px;height:280px;display:flex;align-items:center;justify-content:center;text-align:center;color:#4b3a6b;font-size:13px;background:#f4f1fb}
+dl{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0}
+dt{color:var(--muted);font-size:13px}
+dd{margin:0;font-weight:600;word-break:break-all}
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:16px 0 0}
+.plan{display:flex;flex-direction:column;gap:2px;padding:12px 8px;border-radius:12px;border:1px solid var(--line);background:#1b1430;color:var(--text);cursor:pointer;font:inherit}
+.plan[aria-pressed="true"]{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.plan-label{font-size:13px;color:var(--muted)}
+.plan-amount{font-weight:700}
+button.primary{width:100%;margin-top:16px;padding:13px;border-radius:12px;border:0;background:linear-gradient(135deg,#a78bfa,#7c3aed);color:#fff;font-weight:700;font-size:15px;cursor:pointer}
+button.primary[disabled]{opacity:.5;cursor:not-allowed}
+ul{list-style:none;padding:0;margin:0}
+li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.muted{color:var(--muted)}
+#msg{margin-top:12px;font-size:13px;min-height:20px}
+a.back{color:var(--muted);font-size:13px;text-decoration:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>💳 ငွေပေးချေမှု</h1>
+  <p class="lead">QR ကို scan ပြီး ငွေလွှဲကာ အောက်က ခလုတ်ကို နှိပ်ပါ။ Admin အတည်ပြုပြီးရင် အကောင့် သက်တမ်း တိုးသွားပါမယ်။</p>
+
+  <div class="card">
+    ${qrBlock}
+    <dl>
+      <dt>Username</dt><dd>${escapeHtml(userName(user))}</dd>
+      <dt>Login Gmail</dt><dd>${escapeHtml(user.email)}</dd>
+      <dt>ပမာဏ</dt><dd id="amount">—</dd>
+      <dt>လက်ခံသူ</dt><dd>${escapeHtml(payee)}</dd>
+    </dl>
+    <div class="plans" id="plans">${options}</div>
+    <button class="primary" id="submit" disabled>ငွေလွှဲပြီးပါပြီ — အတည်ပြုချက် တောင်းမည်</button>
+    <div id="msg"></div>
+  </div>
+
+  <div class="card">
+    <strong>မှတ်တမ်း</strong>
+    <ul>${history}</ul>
+  </div>
+
+  <a class="back" href="/">← အကောင့် စာမျက်နှာ</a>
+</div>
+<script>
+(function () {
+  var selected = null;
+  var msg = document.getElementById("msg");
+  var submit = document.getElementById("submit");
+  var amount = document.getElementById("amount");
+
+  document.querySelectorAll(".plan").forEach(function (button) {
+    button.addEventListener("click", function () {
+      document.querySelectorAll(".plan").forEach(function (other) { other.setAttribute("aria-pressed", "false"); });
+      button.setAttribute("aria-pressed", "true");
+      selected = button.dataset.plan;
+      amount.textContent = button.dataset.amount.replace(/\\B(?=(\\d{3})+(?!\\d))/g, ",") + " MMK";
+      submit.disabled = false;
+    });
+  });
+
+  submit.addEventListener("click", function () {
+    if (!selected) return;
+    submit.disabled = true;
+    msg.textContent = "ပို့နေသည်…";
+    fetch("/api/payment", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ plan: selected })
+    })
+      .then(function (response) { return response.json(); })
+      .then(function (data) {
+        if (data.error) {
+          msg.textContent = data.message || data.error;
+          submit.disabled = false;
+          return;
+        }
+        msg.textContent = "✅ တောင်းဆိုမှု ပို့ပြီးပါပြီ — admin အတည်ပြုချက် စောင့်ပါ။";
+      })
+      .catch(function () {
+        msg.textContent = "မအောင်မြင်ပါ၊ ပြန်စမ်းပါ။";
+        submit.disabled = false;
+      });
+  });
+})();
+</script>
+</body>
+</html>`;
+}
