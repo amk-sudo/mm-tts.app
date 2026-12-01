@@ -17,8 +17,8 @@ android {
         applicationId "app.myanmartts"
         minSdk 24
         targetSdk 34
-        versionCode 6
-        versionName "2.2"
+        versionCode 8
+        versionName "2.4"
         buildConfigField "String", "DEFAULT_SERVER_URL",
                 '"https://tts.amkyaw-dev.workers.dev/"'
     }
@@ -46,9 +46,9 @@ android {
     buildTypes {
         release {
             minifyEnabled false
-            if (hasKeystore) {
-                signingConfig signingConfigs.release
-            }
+            // CI has no keystore, so fall back to the debug key to keep the
+            // published APK installable
+            signingConfig hasKeystore ? signingConfigs.release : signingConfigs.debug
         }
     }
 

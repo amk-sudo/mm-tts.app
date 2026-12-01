@@ -19,7 +19,7 @@ Native Android client (no WebView) for the Myanmar TTS service.
 ```bash
 cd android
 ./gradlew assembleDebug          # android/app/build/outputs/apk/debug/app-debug.apk
-./gradlew assembleRelease        # needs keystore.properties, otherwise unsigned
+./gradlew assembleRelease        # signed with keystore.properties, else with the debug key
 ```
 
 Requirements: JDK 17, Android SDK 34 (`ANDROID_HOME` set).

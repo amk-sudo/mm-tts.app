@@ -29,15 +29,32 @@ final class Api {
         return request("POST", path, body);
     }
 
+    byte[] postBytes(String path, JSONObject body) throws Exception {
+        HttpURLConnection conn = open(path);
+        conn.setRequestMethod("POST");
+        conn.setDoOutput(true);
+        conn.setRequestProperty("accept", "audio/wav");
+        conn.setRequestProperty("content-type", "application/json; charset=utf-8");
+        String cookie = cookieHeader();
+        if (!cookie.isEmpty()) conn.setRequestProperty("cookie", cookie);
+        try (OutputStream out = conn.getOutputStream()) {
+            out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        int status = conn.getResponseCode();
+        storeCookies(conn);
+        if (status >= 400) {
+            String text = read(conn.getErrorStream());
+            JSONObject json = text.trim().isEmpty() ? new JSONObject() : new JSONObject(text);
+            throw new ApiException(json.optString("message", "TTS မအောင်မြင်ပါ။"), status,
+                    json.optString("error", "tts_failed"));
+        }
+        return readBytes(conn.getInputStream());
+    }
+
     byte[] bytes(String path) throws Exception {
         HttpURLConnection conn = open(path);
-        try (InputStream in = conn.getInputStream()) {
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[8192];
-            int read;
-            while ((read = in.read(buffer)) > 0) out.write(buffer, 0, read);
-            return out.toByteArray();
-        }
+        storeCookies(conn);
+        return readBytes(conn.getInputStream());
     }
 
     private JSONObject request(String method, String path, JSONObject body) throws Exception {
@@ -103,6 +120,17 @@ final class Api {
         conn.setInstanceFollowRedirects(true);
         conn.setRequestProperty("user-agent", "MyanmarTTS-Android/2.0");
         return conn;
+    }
+
+    private static byte[] readBytes(InputStream in) throws Exception {
+        if (in == null) return new byte[0];
+        try (InputStream stream = in) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int count;
+            while ((count = stream.read(buffer)) > 0) out.write(buffer, 0, count);
+            return out.toByteArray();
+        }
     }
 
     private static String read(InputStream in) throws Exception {

@@ -8,6 +8,7 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -31,9 +32,13 @@ import android.widget.Toast;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileOutputStream;
 import java.text.SimpleDateFormat;
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
@@ -66,7 +71,8 @@ public class MainActivity extends Activity {
                 "expiry", "amount", "username", "login_gmail", "admin_free", "active", "pending",
                 "need_pay", "version", "server", "health", "request_sent", "i_paid", "qr_hint",
                 "tts_title", "tts_ready", "tts_missing", "chars", "history", "loading",
-                "not_signed_in", "welcome", "network_error", "features"
+                "not_signed_in", "welcome", "network_error", "features",
+                "engine", "system_voice", "nara", "voice", "nara_off", "generating", "play"
         };
         String[][] values = {
                 {"မြန်မာ TTS", "Myanmar TTS"},
@@ -125,6 +131,14 @@ public class MainActivity extends Activity {
                 {"ကြိုဆိုပါတယ်", "Welcome"},
                 {"ကွန်ရက် ချိတ်ဆက်မှု မအောင်မြင်ပါ။", "Network error."},
                 {"အင်္ဂါရပ်များ", "Features"},
+                {"အသံ အင်ဂျင်", "Engine"},
+                {"စက် အသံ", "Device"},
+                {"Nara Mini v1", "Nara Mini v1"},
+                {"အသံ", "Voice"},
+                {"Nara ဆာဗာ မချိတ်ထားပါ — TTS_API_URL ကို ချိတ်ပါ။",
+                        "Nara server not connected — set TTS_API_URL."},
+                {"ဖန်တီးနေသည်…", "Generating…"},
+                {"တီးမည်", "Play"},
         };
         for (int i = 0; i < keys.length; i++) TEXT.put(keys[i], values[i]);
     }
@@ -133,6 +147,12 @@ public class MainActivity extends Activity {
     private TextToSpeech tts;
     private boolean ttsReady = false;
     private boolean myanmarVoice = false;
+    private MediaPlayer player;
+    private boolean naraConfigured = false;
+    private boolean naraChecked = false;
+    private String ttsMode = "system";
+    private String naraVoice = "shoon";
+    private final List<String[]> naraVoices = new ArrayList<>();
 
     private LinearLayout content;
     private LinearLayout nav;
@@ -437,6 +457,10 @@ public class MainActivity extends Activity {
         screen = SCREEN_HOME;
         nav.setVisibility(View.VISIBLE);
         buildNav(0);
+        if (!naraConfigured && !naraChecked) {
+            naraChecked = true;
+            loadTtsEngines();
+        }
         content.removeAllViews();
         content.addView(brand());
         content.addView(heading(t("home")));
@@ -452,6 +476,19 @@ public class MainActivity extends Activity {
         TextView voice = text(myanmarVoice ? t("tts_ready") : t("tts_missing"), 12, myanmarVoice ? OK : WARN);
         voice.setPadding(0, dp(4), 0, dp(8));
         ttsCard.addView(voice);
+
+        ttsCard.addView(text(t("engine"), 13, MUTED));
+        ttsCard.addView(engineRow());
+        if ("nara".equals(ttsMode)) {
+            if (naraConfigured) {
+                ttsCard.addView(text(t("voice"), 13, MUTED));
+                ttsCard.addView(voiceRow());
+            } else {
+                TextView off = text(t("nara_off"), 12, WARN);
+                off.setPadding(0, dp(8), 0, 0);
+                ttsCard.addView(off);
+            }
+        }
 
         EditText field = input(t("enter_text"), InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         field.setSingleLine(false);
@@ -477,14 +514,14 @@ public class MainActivity extends Activity {
         Button speak = button("🔊 " + t("speak"), true);
         speak.setOnClickListener(v -> {
             String typed = value(field);
-            if (!typed.isEmpty()) speak(typed);
+            if (typed.isEmpty()) return;
+            if ("nara".equals(ttsMode)) speakNara(typed);
+            else speak(typed);
         });
         ttsCard.addView(speak);
 
         Button stop = button("⏹ " + t("stop"), false);
-        stop.setOnClickListener(v -> {
-            if (tts != null) tts.stop();
-        });
+        stop.setOnClickListener(v -> stopAudio());
         ttsCard.addView(stop);
         content.addView(ttsCard);
 
@@ -497,6 +534,129 @@ public class MainActivity extends Activity {
         Button out = button(t("sign_out"), false);
         out.setOnClickListener(v -> signOut());
         content.addView(out);
+    }
+
+    private View engineRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+        String[][] options = {{"system", "🔊 " + t("system_voice")}, {"nara", "🧠 " + t("nara")}};
+        for (String[] option : options) {
+            TextView chip = chip(option[1], option[0].equals(ttsMode));
+            chip.setOnClickListener(v -> {
+                ttsMode = option[0];
+                showHome();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(44), 1f);
+            lp.rightMargin = dp(6);
+            row.addView(chip, lp);
+        }
+        return row;
+    }
+
+    private View voiceRow() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setPadding(0, dp(8), 0, 0);
+        if (naraVoices.isEmpty()) {
+            naraVoices.add(new String[]{"shoon", "Shoon"});
+            naraVoices.add(new String[]{"thazin", "Thazin"});
+            naraVoices.add(new String[]{"ko-banyar", "Ko Banyar"});
+            naraVoices.add(new String[]{"htet-myat", "Htet Myat"});
+        }
+        for (int i = 0; i < naraVoices.size(); i++) {
+            String[] item = naraVoices.get(i);
+            TextView chip = chip(item[1], item[0].equals(naraVoice));
+            chip.setOnClickListener(v -> {
+                naraVoice = item[0];
+                showHome();
+            });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(42), 1f);
+            lp.rightMargin = dp(6);
+            row.addView(chip, lp);
+        }
+        return row;
+    }
+
+    private void loadTtsEngines() {
+        call("GET", "/api/tts/engines", null,
+                data -> {
+                    naraConfigured = data.optBoolean("configured", false);
+                    JSONArray engines = data.optJSONArray("engines");
+                    naraVoices.clear();
+                    if (engines != null) {
+                        for (int i = 0; i < engines.length(); i++) {
+                            JSONObject engine = engines.optJSONObject(i);
+                            if (engine == null || !"nara".equals(engine.optString("id"))) continue;
+                            JSONArray voices = engine.optJSONArray("voices");
+                            if (voices == null) continue;
+                            for (int j = 0; j < voices.length(); j++) {
+                                JSONObject voice = voices.optJSONObject(j);
+                                if (voice == null) continue;
+                                naraVoices.add(new String[]{voice.optString("id"), voice.optString("label")});
+                            }
+                        }
+                    }
+                    if (screen == SCREEN_HOME) showHome();
+                },
+                error -> { });
+    }
+
+    private void speakNara(String text) {
+        if (!naraConfigured) {
+            toast(t("nara_off"));
+            return;
+        }
+        stopAudio();
+        toast(t("generating"));
+        JSONObject body = new JSONObject();
+        put(body, "text", text);
+        put(body, "engine", "nara");
+        put(body, "voice", naraVoice);
+        setBusy(true);
+        pool.execute(() -> {
+            try {
+                byte[] audio = api.postBytes("/api/tts", body);
+                File file = new File(getCacheDir(), "nara.wav");
+                try (FileOutputStream out = new FileOutputStream(file)) {
+                    out.write(audio);
+                }
+                ui.post(() -> {
+                    setBusy(false);
+                    play(file);
+                });
+            } catch (Exception error) {
+                String message = error.getMessage() == null ? t("network_error") : error.getMessage();
+                ui.post(() -> {
+                    setBusy(false);
+                    toast(message);
+                });
+            }
+        });
+    }
+
+    private void play(File file) {
+        try {
+            player = new MediaPlayer();
+            player.setDataSource(file.getAbsolutePath());
+            player.setOnCompletionListener(mp -> stopAudio());
+            player.prepare();
+            player.start();
+        } catch (Exception error) {
+            toast(t("nara_off"));
+        }
+    }
+
+    private void stopAudio() {
+        if (tts != null) tts.stop();
+        if (player != null) {
+            try {
+                player.stop();
+            } catch (Exception ignored) {
+            }
+            player.release();
+            player = null;
+        }
     }
 
     private void showPay() {
@@ -1050,6 +1210,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (player != null) {
+            player.release();
+            player = null;
+        }
         if (tts != null) {
             tts.stop();
             tts.shutdown();

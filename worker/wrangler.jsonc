@@ -23,6 +23,9 @@
   "vars": {
     "MAIL_FROM": "Myanmar TTS App <no-reply@amkyaw-dev.workers.dev>",
     "REQUIRE_GMAIL": "0",
-    "DEV_MODE": "0"
+    "DEV_MODE": "0",
+    // Point this at the myanmar_tts Python service (myanmar-tts serve) to
+    // enable the Nara Mini v1 engine in the app. Set TTS_API_KEY as a secret.
+    "TTS_API_URL": ""
   }
 }
