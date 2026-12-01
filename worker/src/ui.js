@@ -45,7 +45,7 @@ font-size:13px;border-bottom:1px dashed rgba(168,85,247,.18);padding-bottom:9px}
 .pill.ok{background:rgba(52,211,153,.16);color:var(--ok)}
 .pill.warn{background:rgba(251,191,36,.16);color:#fbbf24}
 .meta{margin-top:14px;font-size:11px;color:#7c6ba8;letter-spacing:.04em;text-align:center}
-.meta a{color:#c4b5fd}
+.meta a{color:#c4b5fd;display:inline-block;padding:8px 4px}
 code{background:rgba(168,85,247,.16);padding:2px 6px;border-radius:6px;font-size:12px;overflow-wrap:anywhere}
 .ghost{display:block;width:100%;min-height:48px;margin-top:10px;padding:13px;border-radius:12px;
 text-align:center;text-decoration:none;font-size:14px;font-weight:600;
@@ -66,6 +66,7 @@ export function pageHtml() {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#07050f">
 <title>Myanmar TTS App · Accounts</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
@@ -119,7 +120,7 @@ export function pageHtml() {
 
     <div id="msg" class="msg hide"></div>
     <p class="meta" id="meta"></p>
-    <p class="meta"><a href="/download/">📱 Android APK ရယူရန်</a> · v1.1</p>
+    <p class="meta"><a href="/download/">📱 Android APK ရယူရန်</a> · v2.0</p>
   </div>
 </div>
 <script src="/app.js" defer></script>

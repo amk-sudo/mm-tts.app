@@ -203,6 +203,7 @@ export function paymentPage({ user, planList, payee, qr, payments, method = "KPa
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>ငွေပေးချေမှု · Myanmar TTS App</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/pay.css" />
 </head>
 <body>

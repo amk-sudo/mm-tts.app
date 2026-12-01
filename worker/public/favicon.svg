@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Myanmar TTS">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7C3AED"/>
+      <stop offset="1" stop-color="#22D3EE"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="15" fill="url(#g)"/>
+  <path d="M15 26h8l10-8v28l-10-8h-8z" fill="#fff"/>
+  <path d="M39 24c3 4 3 12 0 16" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/>
+  <path d="M46 19c5.5 7 5.5 19 0 26" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" opacity=".72"/>
+</svg>
