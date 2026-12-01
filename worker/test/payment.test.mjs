@@ -46,9 +46,14 @@ test("amounts are grouped with thousands separators", () => {
   assert.equal(money(0), "0 MMK");
 });
 
+test("the QR defaults to the bundled KPay image", () => {
+  assert.equal(qrImage({}), "/payment/kpay/kpay.png");
+  assert.equal(qrImage({}, "https://tts.example.workers.dev"), "https://tts.example.workers.dev/payment/kpay/kpay.png");
+});
+
 test("the QR comes from a url or from a payload", () => {
-  assert.equal(qrImage({}), "");
   assert.equal(qrImage({ PAYMENT_QR_URL: "https://x/qr.png" }), "https://x/qr.png");
+  assert.equal(qrImage({ PAYMENT_QR_URL: "/local.png" }, "https://a.dev"), "https://a.dev/local.png");
   const generated = qrImage({ PAYMENT_QR_DATA: "000201010212" });
   assert.match(generated, /^https:\/\/api\.qrserver\.com\/.*data=000201010212$/);
 });

@@ -656,7 +656,7 @@ async function handlePayPage(request, env) {
       user,
       planList: plans(env),
       payee: payeeName(env),
-      qr: qrImage(env),
+      qr: qrImage(env, new URL(request.url).origin),
       method: methodLabel(env),
       payments: await userPayments(env, user.id),
     }),
@@ -669,19 +669,19 @@ async function handlePaymentInfo(request, env) {
   return json({
     plans: plans(env),
     payee: payeeName(env),
-    qr: qrImage(env),
+    qr: qrImage(env, new URL(request.url).origin),
     method: methodLabel(env),
     user: publicUser(user),
     payments: await userPayments(env, user.id),
   });
 }
 
-async function notifyAdminsPayment(env, user, payment) {
+async function notifyAdminsPayment(env, user, payment, origin) {
   const ids = adminIds(env);
   if (!ids.length) return;
   const caption = paymentCaption({ user, plan: payment.plan, payee: payeeName(env), method: methodLabel(env) });
   const keyboard = paymentKeyboard(payment.id);
-  const photo = qrImage(env);
+  const photo = qrImage(env, origin);
   await Promise.all(
     ids.map((chatId) =>
       (photo
@@ -715,7 +715,7 @@ async function handlePaymentCreate(request, env, ctx) {
     .bind(id, user.id, plan.id, plan.months || 1, plan.amount, now)
     .run();
 
-  ctx.waitUntil(notifyAdminsPayment(env, user, { id, plan }));
+  ctx.waitUntil(notifyAdminsPayment(env, user, { id, plan }, new URL(request.url).origin));
   return json({ ok: true, payment: { id, amount: plan.amount, plan: plan.id, status: "pending" } });
 }
 

@@ -36,12 +36,19 @@ export function payeeName(env) {
   return env.PAYMENT_NAME || "U AUNG MYO KYAW";
 }
 
-export function qrImage(env) {
-  if (env.PAYMENT_QR_URL) return env.PAYMENT_QR_URL;
+export const DEFAULT_QR_PATH = "/payment/kpay/kpay.png";
+
+export function qrImage(env, origin = "") {
+  if (env.PAYMENT_QR_URL) return toAbsolute(env.PAYMENT_QR_URL, origin);
   if (env.PAYMENT_QR_DATA) {
     return `https://api.qrserver.com/v1/create-qr-code/?size=420x420&data=${encodeURIComponent(env.PAYMENT_QR_DATA)}`;
   }
-  return "";
+  return toAbsolute(DEFAULT_QR_PATH, origin);
+}
+
+function toAbsolute(url, origin) {
+  if (!origin || /^https?:/i.test(url)) return url;
+  return new URL(url, origin).toString();
 }
 
 export function money(amount, currency = "MMK") {
@@ -142,7 +149,8 @@ export function paymentPage({ user, planList, payee, qr, payments, method = "KPa
     : "<li class=\"muted\">မရှိသေးပါ</li>";
 
   const qrBlock = qr
-    ? `<img class="qr" src="${escapeHtml(qr)}" alt="Payment QR" width="280" height="280" />`
+    ? `<img class="qr" src="${escapeHtml(qr)}" alt="KPay QR" width="280" height="280"
+         onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'qr empty',innerHTML:'QR ဖိုင် မတွေ့ပါ<br><small>public/payment/kpay/kpay.png</small>'}))" />`
     : `<div class="qr empty">QR မသတ်မှတ်ရသေးပါ<br /><small>PAYMENT_QR_URL ထည့်ပါ</small></div>`;
 
   return `<!doctype html>
