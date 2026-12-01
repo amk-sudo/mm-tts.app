@@ -8,6 +8,7 @@ const FILES = {
   "0001_auth": "migrations/0001_auth.sql",
   "0002_approval": "migrations/0002_approval.sql",
   "0003_payments": "migrations/0003_payments.sql",
+  "0004_roles": "migrations/0004_roles.sql",
 };
 
 const normalize = (sql) =>

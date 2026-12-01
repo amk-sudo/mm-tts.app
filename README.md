@@ -303,6 +303,11 @@ bot; everything else gets a refusal.
 cd worker
 npm install
 npx wrangler d1 migrations apply TTS_DB --remote
+# Admin account (free access, skips payment):
+#   curl -X POST $WORKER/api/admin/bootstrap \
+#        -H "x-telegram-bot-api-secret-token: $TELEGRAM_WEBHOOK_SECRET" \
+#        -H 'content-type: application/json' \
+#        -d '{"email":"you@gmail.com","password":"..."}'
 # KPay QR: drop the image at worker/public/payment/kpay/kpay.png and redeploy.
 # or let the Worker create its own tables when the token lacks D1 permission:
 #   curl -X POST https://tts.amkyaw-dev.workers.dev/api/admin/migrate

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { isFreeAccess } from "../src/index.js";
 import {
   findPlan,
   formatPaymentTable,
@@ -9,6 +10,7 @@ import {
   paymentCaption,
   methodLabel,
   paymentKeyboard,
+  paymentPage,
   plans,
   qrImage,
 } from "../src/payment.js";
@@ -88,4 +90,41 @@ test("pending payments render as a table", () => {
 test("the payee defaults to the configured name", () => {
   assert.equal(payeeName({}), "U AUNG MYO KYAW");
   assert.equal(payeeName({ PAYMENT_NAME: "Ko Aung" }), "Ko Aung");
+});
+
+test("admins and paid users both have free access", () => {
+  const now = 1_800_000_000;
+  assert.equal(isFreeAccess({ role: "admin" }, now), true);
+  assert.equal(isFreeAccess({ role: "user", paid_until: now + 10 }, now), true);
+  assert.equal(isFreeAccess({ role: "user", paid_until: now - 10 }, now), false);
+  assert.equal(isFreeAccess({ role: "user" }, now), false);
+  assert.equal(isFreeAccess(null, now), false);
+});
+
+test("the admin page shows the free badge instead of the QR", () => {
+  const page = paymentPage({
+    user: { email: "aung@gmail.com", role: "admin" },
+    planList: plans({}),
+    payee: payeeName({}),
+    qr: "/payment/kpay/kpay.png",
+    payments: [],
+    free: true,
+  });
+  assert.match(page, /✅ Admin/);
+  assert.match(page, /အခမဲ့/);
+  assert.ok(!page.includes("/payment/kpay/kpay.png"));
+  assert.ok(!page.includes('id="submit"'));
+});
+
+test("a paying user still gets the QR and the submit button", () => {
+  const page = paymentPage({
+    user: { email: "aung@gmail.com", role: "user" },
+    planList: plans({}),
+    payee: payeeName({}),
+    qr: "/payment/kpay/kpay.png",
+    payments: [],
+  });
+  assert.ok(page.includes("/payment/kpay/kpay.png"));
+  assert.ok(page.includes('id="submit"'));
+  assert.ok(!page.includes("✅ Admin"));
 });

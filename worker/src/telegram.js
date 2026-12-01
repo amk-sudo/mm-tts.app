@@ -215,7 +215,7 @@ export function formatUserTable(title, users, nowSec, page = 0, pageSize = 10) {
       cell(displayName(user), COLUMNS.user),
       cell(startDate(user), COLUMNS.start),
       cell(user.email, COLUMNS.email),
-      `${presence(user, nowSec)} ${user.status || "pending"}`,
+      `${presence(user, nowSec)} ${user.role === "admin" ? "admin" : user.status || "pending"}`,
     ]
       .join(" ")
       .trimEnd(),

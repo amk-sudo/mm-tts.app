@@ -1,5 +1,5 @@
 import { hashPassword, randomCode, randomToken, sha256Hex, uuid, verifyPassword } from "./crypto.js";
-import { checkEmail, normalizeEmail } from "./email-check.js";
+import { checkEmail, isValidFormat, normalizeEmail } from "./email-check.js";
 import { sendVerificationCode } from "./mail.js";
 import {
   MAIN_MENU,
@@ -127,7 +127,14 @@ async function verifyTurnstile(env, token, ip) {
   return { ok: Boolean(data.success), reason: (data["error-codes"] || []).join(",") };
 }
 
+export function isFreeAccess(row, now = Math.floor(Date.now() / 1000)) {
+  if (!row) return false;
+  if (row.role === "admin") return true;
+  return Number(row.paid_until || 0) > now;
+}
+
 function publicUser(row) {
+  const now = Math.floor(Date.now() / 1000);
   return {
     id: row.id,
     email: row.email,
@@ -135,6 +142,10 @@ function publicUser(row) {
     provider: row.provider,
     display_name: row.display_name || null,
     status: row.status || "pending",
+    role: row.role || "user",
+    is_admin: row.role === "admin",
+    paid_until: row.paid_until || null,
+    free: isFreeAccess(row, now),
   };
 }
 
@@ -170,7 +181,8 @@ async function currentUser(request, env) {
   if (!token) return null;
   const id = await sha256Hex(token);
   const row = await env.TTS_DB.prepare(
-    `SELECT u.id, u.email, u.email_verified, u.provider, u.display_name, s.expires_at
+    `SELECT u.id, u.email, u.email_verified, u.provider, u.display_name, u.status,
+            u.role, u.paid_until, u.telegram_username, s.expires_at
        FROM sessions s JOIN users u ON u.id = s.user_id
       WHERE s.id = ?`,
   )
@@ -612,6 +624,39 @@ function hasSecret(request, env) {
   return Boolean(env.TELEGRAM_WEBHOOK_SECRET) && provided === env.TELEGRAM_WEBHOOK_SECRET;
 }
 
+async function handleAdminBootstrap(request, env) {
+  if (!env.TELEGRAM_WEBHOOK_SECRET || !hasSecret(request, env)) {
+    return fail("forbidden", "Webhook secret မမှန်ပါ။", 403);
+  }
+
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  const password = String(body.password || "");
+  if (!isValidFormat(email)) return fail("bad_email", "Gmail လိပ်စာ မမှန်ပါ။", 400);
+  if (password.length < 8) return fail("weak_password", "စကားဝှက် ၈ လုံး အနည်းဆုံး ထည့်ပါ။", 400);
+
+  const now = Math.floor(Date.now() / 1000);
+  const hash = await hashPassword(password);
+  const existing = await env.TTS_DB.prepare("SELECT id FROM users WHERE email_norm = ?").bind(email).first();
+
+  if (existing) {
+    await env.TTS_DB.prepare(
+      "UPDATE users SET password_hash = ?, role = 'admin', status = 'active', email_verified = 1, approved_at = COALESCE(approved_at, ?) WHERE id = ?",
+    )
+      .bind(hash, now, existing.id)
+      .run();
+    return json({ ok: true, created: false, user: { id: existing.id, email, role: "admin" } });
+  }
+
+  const id = uuid();
+  await env.TTS_DB.prepare(
+    "INSERT INTO users (id, email, email_norm, password_hash, provider, email_verified, status, role, created_at, last_seen_at, approved_at, approved_by) VALUES (?, ?, ?, ?, 'password', 1, 'active', 'admin', ?, ?, ?, 'bootstrap')",
+  )
+    .bind(id, email, email, hash, now, now, now)
+    .run();
+  return json({ ok: true, created: true, user: { id, email, role: "admin" } });
+}
+
 async function handleMigrate(request, env) {
   const probe = await env.TTS_DB.prepare(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
@@ -658,6 +703,7 @@ async function handlePayPage(request, env) {
       payee: payeeName(env),
       qr: qrImage(env, new URL(request.url).origin),
       method: methodLabel(env),
+      free: isFreeAccess(user),
       payments: await userPayments(env, user.id),
     }),
   );
@@ -891,6 +937,7 @@ export default {
       if (method === "GET" && path === "/api/telegram/status") return handleTelegramStatus(request, env);
       if (method === "POST" && path === "/api/telegram/setup") return handleTelegramSetup(request, env);
       if (method === "POST" && path === "/api/admin/migrate") return handleMigrate(request, env);
+      if (method === "POST" && path === "/api/admin/bootstrap") return handleAdminBootstrap(request, env);
       if (method === "GET" && path === "/auth/google") return handleGoogleStart(request, env);
       if (method === "GET" && path === "/auth/google/callback") return handleGoogleCallback(request, env, ctx);
 

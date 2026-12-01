@@ -126,7 +126,7 @@ function escapeHtml(value) {
     .replace(/>/g, "&gt;");
 }
 
-export function paymentPage({ user, planList, payee, qr, payments, method = "KPay" }) {
+export function paymentPage({ user, planList, payee, qr, payments, method = "KPay", free = false }) {
   const single = planList.length === 1 ? planList[0] : null;
   const options = planList
     .map(
@@ -184,6 +184,9 @@ li{display:flex;justify-content:space-between;padding:8px 0;border-bottom:1px so
 .muted{color:var(--muted)}
 #msg{margin-top:12px;font-size:13px;min-height:20px}
 a.back{color:var(--muted);font-size:13px;text-decoration:none}
+.free{display:flex;flex-direction:column;gap:8px;align-items:center;text-align:center;padding:8px 0 4px}
+.free-badge{font-size:15px;font-weight:700;color:#0b0713;background:var(--ok);padding:6px 14px;border-radius:999px}
+.free p{margin:0;color:var(--muted);font-size:13px}
 </style>
 </head>
 <body>
@@ -192,17 +195,29 @@ a.back{color:var(--muted);font-size:13px;text-decoration:none}
   <p class="lead">QR ကို scan ပြီး ငွေလွှဲကာ အောက်က ခလုတ်ကို နှိပ်ပါ။ Admin အတည်ပြုပြီးရင် အကောင့် သက်တမ်း တိုးသွားပါမယ်။</p>
 
   <div class="card">
-    ${qrBlock}
-    <dl>
-      <dt>Username</dt><dd>${escapeHtml(userName(user))}</dd>
-      <dt>Login Gmail</dt><dd>${escapeHtml(user.email)}</dd>
-      <dt>ပမာဏ</dt><dd id="amount">${single ? escapeHtml(money(single.amount)) : "—"}</dd>
-      <dt>နည်းလမ်း</dt><dd>${escapeHtml(method)}</dd>
-      <dt>လက်ခံသူ</dt><dd>${escapeHtml(payee)}</dd>
-    </dl>
-    ${single ? "" : `<div class="plans" id="plans">${options}</div>`}
-    <button class="primary" id="submit" ${single ? "" : "disabled"}>ငွေလွှဲပြီးပါပြီ — အတည်ပြုချက် တောင်းမည်</button>
-    <div id="msg"></div>
+    ${
+      free
+        ? `<div class="free">
+             <div class="free-badge">✅ Admin</div>
+             <p>သင့်အကောင့်ကို <b>အခမဲ့</b> အသုံးပြုနိုင်ပါတယ်။ ငွေပေးချေရန် မလိုပါ။</p>
+           </div>
+           <dl>
+             <dt>Username</dt><dd>${escapeHtml(userName(user))}</dd>
+             <dt>Login Gmail</dt><dd>${escapeHtml(user.email)}</dd>
+             <dt>အခန်းကဏ္ဍ</dt><dd>Admin · free</dd>
+           </dl>`
+        : `${qrBlock}
+           <dl>
+             <dt>Username</dt><dd>${escapeHtml(userName(user))}</dd>
+             <dt>Login Gmail</dt><dd>${escapeHtml(user.email)}</dd>
+             <dt>ပမာဏ</dt><dd id="amount">${single ? escapeHtml(money(single.amount)) : "—"}</dd>
+             <dt>နည်းလမ်း</dt><dd>${escapeHtml(method)}</dd>
+             <dt>လက်ခံသူ</dt><dd>${escapeHtml(payee)}</dd>
+           </dl>
+           ${single ? "" : `<div class="plans" id="plans">${options}</div>`}
+           <button class="primary" id="submit" ${single ? "" : "disabled"}>ငွေလွှဲပြီးပါပြီ — အတည်ပြုချက် တောင်းမည်</button>
+           <div id="msg"></div>`
+    }
   </div>
 
   <div class="card">
@@ -212,7 +227,7 @@ a.back{color:var(--muted);font-size:13px;text-decoration:none}
 
   <a class="back" href="/">← အကောင့် စာမျက်နှာ</a>
 </div>
-<script>
+${free ? "" : `<script>
 (function () {
   var selected = ${single ? JSON.stringify(single.id) : "null"};
   var msg = document.getElementById("msg");
@@ -253,7 +268,7 @@ a.back{color:var(--muted);font-size:13px;text-decoration:none}
       });
   });
 })();
-</script>
+</script>`}
 </body>
 </html>`;
 }
