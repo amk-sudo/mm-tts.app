@@ -193,6 +193,72 @@ docker run -p 8000:8000 -v $PWD/nara/model:/models/nara myanmar-tts
 
 The model directory is mounted rather than baked into the image.
 
+## Account worker (`worker/`)
+
+Cloudflare Worker that owns sign-up, e-mail verification and sessions for
+Recap Studio. It runs on Workers only — D1 for storage, KV for throttling —
+with no external auth service.
+
+```
+worker/
+  wrangler.jsonc        D1 (TTS_DB) + KV (TTS_KV) bindings
+  migrations/0001_auth.sql
+  src/index.js          router + handlers
+  src/crypto.js         PBKDF2-SHA256 (210k), session tokens, 6-digit codes
+  src/email-check.js    MX lookup over DNS-over-HTTPS, disposable blocklist
+  src/mail.js           Resend delivery
+  src/ui.js             register / verify / sign-in page
+  test/auth.test.mjs    8 node:test cases
+```
+
+### Proving a Gmail address is real
+
+No API can tell you whether a specific Gmail mailbox exists, so the worker
+layers three checks:
+
+1. **MX lookup** (`domainAcceptsMail`) — the domain must publish MX (or A)
+   records. Catches typos and dead domains instantly, for free.
+2. **Delivered code** — a 6-digit code is e-mailed and must come back within
+   10 minutes (5 attempts, hashed at rest). Only a real, reachable mailbox
+   can complete this.
+3. **Google sign-in** (optional) — `GET /auth/google` returns an address
+   Google has already verified, so no mail is needed at all.
+
+`REQUIRE_GMAIL=1` restricts registration to `gmail.com` / `googlemail.com`.
+Disposable domains are always rejected.
+
+### Routes
+
+| Route | Purpose |
+|---|---|
+| `GET /` | register / verify / sign-in page |
+| `POST /api/auth/register` | validate e-mail, hash password, send code |
+| `POST /api/auth/verify` | redeem code, start session |
+| `POST /api/auth/resend` | new code (3 per 10 min) |
+| `POST /api/auth/login` | password sign-in |
+| `POST /api/auth/logout` | clear session |
+| `GET /api/auth/me` | current user |
+| `GET /auth/google` | Google OAuth start / callback |
+| `GET /api/health` | D1, mail, Google, Turnstile status |
+
+### Setup
+
+```bash
+cd worker
+npm install
+npx wrangler d1 migrations apply TTS_DB --remote
+
+npx wrangler secret put RESEND_API_KEY      # verification mail
+npx wrangler secret put TURNSTILE_SECRET    # optional captcha
+npx wrangler secret put GOOGLE_CLIENT_ID    # optional Google sign-in
+npx wrangler secret put GOOGLE_CLIENT_SECRET
+
+npx wrangler deploy
+```
+
+Local run: `npx wrangler dev --var DEV_MODE:1` — without a mail provider the
+code is returned as `dev_code` instead of being sent. Tests: `npm test`.
+
 ## Licenses and attribution
 
 - Nara Mini v1 — Apache-2.0. Redistribution requires the LICENSE and NOTICE

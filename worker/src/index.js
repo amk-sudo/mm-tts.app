@@ -1,0 +1,487 @@
+import { hashPassword, randomCode, randomToken, sha256Hex, uuid, verifyPassword } from "./crypto.js";
+import { checkEmail, normalizeEmail } from "./email-check.js";
+import { sendVerificationCode } from "./mail.js";
+import { appJs, pageHtml, stylesCss } from "./ui.js";
+
+const COOKIE = "rs_session";
+const OAUTH_COOKIE = "rs_oauth";
+const CODE_TTL_SEC = 600;
+const CODE_MAX_ATTEMPTS = 5;
+const SESSION_TTL_SEC = 60 * 60 * 24 * 30;
+
+const SECURITY_HEADERS = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-frame-options": "DENY",
+};
+
+function json(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "no-store",
+      ...SECURITY_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+function fail(code, message, status) {
+  return json({ error: code, message }, status);
+}
+
+function html(body, extraHeaders = {}) {
+  return new Response(body, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "no-store",
+      "content-security-policy":
+        "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self'; base-uri 'none'; form-action 'self'",
+      ...SECURITY_HEADERS,
+      ...extraHeaders,
+    },
+  });
+}
+
+function readCookie(request, name) {
+  const header = request.headers.get("cookie") || "";
+  for (const part of header.split(";")) {
+    const [key, ...rest] = part.trim().split("=");
+    if (key === name) return rest.join("=");
+  }
+  return null;
+}
+
+function sessionCookie(token, maxAge) {
+  return `${COOKIE}=${token}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${maxAge}`;
+}
+
+function clientIp(request) {
+  return request.headers.get("cf-connecting-ip") || request.headers.get("x-forwarded-for") || "";
+}
+
+async function readJson(request) {
+  try {
+    return await request.json();
+  } catch {
+    return {};
+  }
+}
+
+async function rateLimit(env, key, limit, windowSec) {
+  const bucket = `rl:${key}:${Math.floor(Date.now() / 1000 / windowSec)}`;
+  const used = Number((await env.TTS_KV.get(bucket)) || 0);
+  if (used >= limit) return false;
+  await env.TTS_KV.put(bucket, String(used + 1), { expirationTtl: windowSec });
+  return true;
+}
+
+async function verifyTurnstile(env, token, ip) {
+  if (!env.TURNSTILE_SECRET) return { ok: true, skipped: true };
+  if (!token) return { ok: false, reason: "missing_token" };
+  const form = new FormData();
+  form.append("secret", env.TURNSTILE_SECRET);
+  form.append("response", token);
+  if (ip) form.append("remoteip", ip);
+  const response = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", {
+    method: "POST",
+    body: form,
+  });
+  const data = await response.json().catch(() => ({}));
+  return { ok: Boolean(data.success), reason: (data["error-codes"] || []).join(",") };
+}
+
+function publicUser(row) {
+  return {
+    id: row.id,
+    email: row.email,
+    email_verified: Boolean(row.email_verified),
+    provider: row.provider,
+    display_name: row.display_name || null,
+  };
+}
+
+async function createSession(env, userId, request) {
+  const token = randomToken(32);
+  const id = await sha256Hex(token);
+  const now = Math.floor(Date.now() / 1000);
+  await env.TTS_DB.prepare(
+    "INSERT INTO sessions (id,user_id,created_at,expires_at,ip,user_agent) VALUES (?,?,?,?,?,?)",
+  )
+    .bind(id, userId, now, now + SESSION_TTL_SEC, clientIp(request), (request.headers.get("user-agent") || "").slice(0, 200))
+    .run();
+  return token;
+}
+
+async function currentUser(request, env) {
+  const token = readCookie(request, COOKIE);
+  if (!token) return null;
+  const id = await sha256Hex(token);
+  const row = await env.TTS_DB.prepare(
+    `SELECT u.id, u.email, u.email_verified, u.provider, u.display_name, s.expires_at
+       FROM sessions s JOIN users u ON u.id = s.user_id
+      WHERE s.id = ?`,
+  )
+    .bind(id)
+    .first();
+  if (!row) return null;
+  if (row.expires_at * 1000 < Date.now()) {
+    await env.TTS_DB.prepare("DELETE FROM sessions WHERE id = ?").bind(id).run();
+    return null;
+  }
+  return row;
+}
+
+async function logEvent(env, ctx, kind, ok, userId, emailNorm, request) {
+  ctx.waitUntil(
+    env.TTS_DB.prepare(
+      "INSERT INTO login_events (user_id,email_norm,kind,ok,ip,created_at) VALUES (?,?,?,?,?,?)",
+    )
+      .bind(userId || null, emailNorm || null, kind, ok ? 1 : 0, clientIp(request), Math.floor(Date.now() / 1000))
+      .run()
+      .catch(() => {}),
+  );
+}
+
+async function issueCode(env, emailNorm) {
+  const code = randomCode(6);
+  const codeHash = await sha256Hex(`${code}:${emailNorm}`);
+  const now = Math.floor(Date.now() / 1000);
+  await env.TTS_DB.prepare(
+    `INSERT INTO email_codes (email_norm,code_hash,attempts,expires_at,created_at) VALUES (?,?,0,?,?)
+     ON CONFLICT(email_norm) DO UPDATE SET code_hash=excluded.code_hash, attempts=0,
+       expires_at=excluded.expires_at, created_at=excluded.created_at`,
+  )
+    .bind(emailNorm, codeHash, now + CODE_TTL_SEC, now)
+    .run();
+  return code;
+}
+
+async function handleRegister(request, env, ctx) {
+  const body = await readJson(request);
+  const password = String(body.password || "");
+  const ip = clientIp(request);
+
+  const checked = await checkEmail(body.email, { requireGmail: env.REQUIRE_GMAIL === "1" });
+  if (!checked.ok) {
+    const messages = {
+      invalid_format: "Email ပုံစံ မမှန်ပါ။",
+      disposable_domain: "ယာယီ email (disposable) ကို ခွင့်မပြုပါ။",
+      gmail_required: "Gmail (@gmail.com) လိပ်စာ ပဲ ခွင့်ပြုပါတယ်။",
+      domain_no_mx: "ဒီ domain က email လက်မခံနိုင်ပါ (MX record မရှိ)။",
+    };
+    return fail(checked.reason, messages[checked.reason] || "Email မမှန်ပါ။", 400);
+  }
+  if (password.length < 8) {
+    return fail("weak_password", "Password က အနည်းဆုံး ၈ လုံး ရှိရပါမယ်။", 400);
+  }
+
+  const captcha = await verifyTurnstile(env, body.turnstile, ip);
+  if (!captcha.ok) return fail("captcha_failed", "Turnstile စစ်ဆေးမှု မအောင်မြင်ပါ။", 400);
+
+  const email = checked.email;
+  if (!(await rateLimit(env, `reg:ip:${ip}`, 10, 3600))) {
+    return fail("rate_limited", "ခဏစောင့်ပြီး ပြန်စမ်းပါ။", 429);
+  }
+  if (!(await rateLimit(env, `reg:mail:${email}`, 5, 3600))) {
+    return fail("rate_limited", "ဒီ email အတွက် တောင်းဆိုမှု များလွန်းနေပါတယ်။", 429);
+  }
+
+  const existing = await env.TTS_DB.prepare("SELECT * FROM users WHERE email_norm = ?").bind(email).first();
+  const passwordHash = await hashPassword(password);
+  const now = Math.floor(Date.now() / 1000);
+
+  if (existing && existing.email_verified) {
+    return fail("already_registered", "ဒီ email နဲ့ account ရှိပြီးသားပါ။ Sign in လုပ်ပါ။", 409);
+  }
+
+  if (existing) {
+    await env.TTS_DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(passwordHash, existing.id).run();
+  } else {
+    await env.TTS_DB.prepare(
+      "INSERT INTO users (id,email,email_norm,password_hash,provider,email_verified,created_at) VALUES (?,?,?,?, 'password', 0, ?)",
+    )
+      .bind(uuid(), email, email, passwordHash, now)
+      .run();
+  }
+
+  const code = await issueCode(env, email);
+  const delivery = await sendVerificationCode(env, email, code, CODE_TTL_SEC / 60);
+  await logEvent(env, ctx, "register", true, null, email, request);
+
+  if (!delivery.delivered && env.DEV_MODE !== "1") {
+    return fail(
+      "mail_unavailable",
+      "ကုဒ် ပို့လို့ မရပါ (mail provider မသတ်မှတ်ရသေးပါ)။ နောက်မှ ပြန်စမ်းပါ။",
+      503,
+    );
+  }
+
+  return json({
+    status: "pending_verification",
+    email,
+    message: "ကုဒ် ပို့ပြီးပါပြီ။ Inbox နဲ့ Spam ကို စစ်ပါ။",
+    delivery: delivery.delivered ? "email" : delivery.reason,
+    dev_code: delivery.delivered ? undefined : code,
+  });
+}
+
+async function handleVerify(request, env, ctx) {
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  const code = String(body.code || "").trim();
+  const ip = clientIp(request);
+
+  if (!(await rateLimit(env, `ver:ip:${ip}`, 20, 900))) {
+    return fail("rate_limited", "ခဏစောင့်ပြီး ပြန်စမ်းပါ။", 429);
+  }
+
+  const row = await env.TTS_DB.prepare("SELECT * FROM email_codes WHERE email_norm = ?").bind(email).first();
+  if (!row) return fail("no_code", "ကုဒ် မတွေ့ပါ။ ပြန်ပို့ပါ။", 400);
+  if (row.expires_at * 1000 < Date.now()) {
+    return fail("code_expired", "ကုဒ် သက်တမ်း ကုန်ပါပြီ။ ပြန်ပို့ပါ။", 400);
+  }
+  if (row.attempts >= CODE_MAX_ATTEMPTS) {
+    await env.TTS_DB.prepare("DELETE FROM email_codes WHERE email_norm = ?").bind(email).run();
+    return fail("too_many_attempts", "ကြိုးစားမှု များလွန်းပါတယ်။ ကုဒ် အသစ် တောင်းပါ။", 429);
+  }
+
+  const expected = await sha256Hex(`${code}:${email}`);
+  if (expected !== row.code_hash) {
+    await env.TTS_DB.prepare("UPDATE email_codes SET attempts = attempts + 1 WHERE email_norm = ?").bind(email).run();
+    await logEvent(env, ctx, "verify", false, null, email, request);
+    return fail("bad_code", "ကုဒ် မမှန်ပါ။", 400);
+  }
+
+  const user = await env.TTS_DB.prepare("SELECT * FROM users WHERE email_norm = ?").bind(email).first();
+  if (!user) return fail("no_user", "Account မတွေ့ပါ။ Register ပြန်လုပ်ပါ။", 404);
+
+  const now = Math.floor(Date.now() / 1000);
+  await env.TTS_DB.batch([
+    env.TTS_DB.prepare("UPDATE users SET email_verified = 1, last_login_at = ? WHERE id = ?").bind(now, user.id),
+    env.TTS_DB.prepare("DELETE FROM email_codes WHERE email_norm = ?").bind(email),
+  ]);
+
+  const token = await createSession(env, user.id, request);
+  await logEvent(env, ctx, "verify", true, user.id, email, request);
+  return json(
+    { status: "verified", user: publicUser({ ...user, email_verified: 1 }) },
+    200,
+    { "set-cookie": sessionCookie(token, SESSION_TTL_SEC) },
+  );
+}
+
+async function handleResend(request, env, ctx) {
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  const ip = clientIp(request);
+
+  if (!(await rateLimit(env, `resend:${email}`, 3, 600))) {
+    return fail("rate_limited", "ကုဒ် ပြန်တောင်းမှု များလွန်းပါတယ်။ ၁၀ မိနစ် စောင့်ပါ။", 429);
+  }
+
+  const user = await env.TTS_DB.prepare("SELECT * FROM users WHERE email_norm = ?").bind(email).first();
+  if (!user) return fail("no_user", "Account မတွေ့ပါ။", 404);
+  if (user.email_verified) return fail("already_verified", "ဒီ email က အတည်ပြုပြီးသားပါ။", 409);
+
+  const code = await issueCode(env, email);
+  const delivery = await sendVerificationCode(env, email, code, CODE_TTL_SEC / 60);
+  if (!delivery.delivered && env.DEV_MODE !== "1") {
+    return fail("mail_unavailable", "ကုဒ် ပို့လို့ မရပါ။", 503);
+  }
+  await logEvent(env, ctx, "resend", true, user.id, email, request);
+  return json({
+    status: "sent",
+    delivery: delivery.delivered ? "email" : delivery.reason,
+    dev_code: delivery.delivered ? undefined : code,
+  });
+}
+
+async function handleLogin(request, env, ctx) {
+  const body = await readJson(request);
+  const email = normalizeEmail(body.email);
+  const password = String(body.password || "");
+  const ip = clientIp(request);
+
+  if (!(await rateLimit(env, `login:ip:${ip}`, 20, 900))) {
+    return fail("rate_limited", "ခဏစောင့်ပြီး ပြန်စမ်းပါ။", 429);
+  }
+  if (!(await rateLimit(env, `login:mail:${email}`, 10, 900))) {
+    return fail("rate_limited", "ကြိုးစားမှု များလွန်းပါတယ်။", 429);
+  }
+
+  const user = await env.TTS_DB.prepare("SELECT * FROM users WHERE email_norm = ?").bind(email).first();
+  const ok = user ? await verifyPassword(password, user.password_hash) : false;
+  if (!ok) {
+    await logEvent(env, ctx, "login", false, user?.id, email, request);
+    return fail("invalid_credentials", "Email သို့မဟုတ် password မမှန်ပါ။", 401);
+  }
+  if (!user.email_verified) {
+    return fail("needs_verification", "Email အတည်ပြုရန် လိုအပ်ပါတယ်။ ကုဒ် ထည့်ပါ။", 403);
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  await env.TTS_DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(now, user.id).run();
+  const token = await createSession(env, user.id, request);
+  await logEvent(env, ctx, "login", true, user.id, email, request);
+  return json({ status: "ok", user: publicUser(user) }, 200, {
+    "set-cookie": sessionCookie(token, SESSION_TTL_SEC),
+  });
+}
+
+async function handleLogout(request, env) {
+  const token = readCookie(request, COOKIE);
+  if (token) {
+    const id = await sha256Hex(token);
+    await env.TTS_DB.prepare("DELETE FROM sessions WHERE id = ?").bind(id).run();
+  }
+  return json({ status: "signed_out" }, 200, {
+    "set-cookie": `${COOKIE}=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0`,
+  });
+}
+
+async function handleMe(request, env) {
+  const user = await currentUser(request, env);
+  if (!user) return fail("unauthenticated", "Sign in လုပ်ထားခြင်း မရှိပါ။", 401);
+  return json({ user: publicUser(user) });
+}
+
+async function handleGoogleStart(request, env) {
+  if (!env.GOOGLE_CLIENT_ID) {
+    return fail("google_disabled", "Google sign-in မဖွင့်ထားပါ။", 501);
+  }
+  const url = new URL(request.url);
+  const state = randomToken(16);
+  const authorize = new URL("https://accounts.google.com/o/oauth2/v2/auth");
+  authorize.searchParams.set("client_id", env.GOOGLE_CLIENT_ID);
+  authorize.searchParams.set("redirect_uri", `${url.origin}/auth/google/callback`);
+  authorize.searchParams.set("response_type", "code");
+  authorize.searchParams.set("scope", "openid email profile");
+  authorize.searchParams.set("state", state);
+  authorize.searchParams.set("prompt", "select_account");
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: authorize.toString(),
+      "set-cookie": `${OAUTH_COOKIE}=${state}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=600`,
+      ...SECURITY_HEADERS,
+    },
+  });
+}
+
+async function handleGoogleCallback(request, env, ctx) {
+  const url = new URL(request.url);
+  const state = readCookie(request, OAUTH_COOKIE);
+  if (!state || state !== url.searchParams.get("state")) {
+    return fail("bad_state", "OAuth state မမှန်ပါ။", 400);
+  }
+
+  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      code: url.searchParams.get("code") || "",
+      client_id: env.GOOGLE_CLIENT_ID,
+      client_secret: env.GOOGLE_CLIENT_SECRET,
+      redirect_uri: `${url.origin}/auth/google/callback`,
+      grant_type: "authorization_code",
+    }),
+  });
+  const tokens = await tokenResponse.json().catch(() => ({}));
+  if (!tokens.access_token) return fail("google_token", "Google token မရပါ။", 400);
+
+  const profile = await (
+    await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
+      headers: { authorization: `Bearer ${tokens.access_token}` },
+    })
+  ).json();
+
+  if (!profile.email || profile.email_verified === false) {
+    return fail("google_unverified", "Google က ဒီ email ကို အတည်မပြုထားပါ။", 400);
+  }
+
+  const email = normalizeEmail(profile.email);
+  const now = Math.floor(Date.now() / 1000);
+  let user = await env.TTS_DB.prepare("SELECT * FROM users WHERE email_norm = ?").bind(email).first();
+  if (user) {
+    await env.TTS_DB.prepare(
+      "UPDATE users SET email_verified = 1, provider = 'google', display_name = COALESCE(?, display_name), last_login_at = ? WHERE id = ?",
+    )
+      .bind(profile.name || null, now, user.id)
+      .run();
+  } else {
+    const id = uuid();
+    await env.TTS_DB.prepare(
+      "INSERT INTO users (id,email,email_norm,password_hash,provider,email_verified,display_name,created_at,last_login_at) VALUES (?,?,?,NULL,'google',1,?,?,?)",
+    )
+      .bind(id, email, email, profile.name || null, now, now)
+      .run();
+    user = { id, email, email_norm: email, provider: "google", email_verified: 1, display_name: profile.name || null };
+  }
+
+  const token = await createSession(env, user.id, request);
+  await logEvent(env, ctx, "google", true, user.id, email, request);
+  return new Response(null, {
+    status: 302,
+    headers: {
+      location: "/",
+      "set-cookie": `${sessionCookie(token, SESSION_TTL_SEC)}, ${OAUTH_COOKIE}=; Path=/; Max-Age=0`,
+      ...SECURITY_HEADERS,
+    },
+  });
+}
+
+async function handleHealth(env) {
+  let db = false;
+  try {
+    const row = await env.TTS_DB.prepare("SELECT COUNT(*) AS n FROM users").first();
+    db = row !== null;
+  } catch {
+    db = false;
+  }
+  return json({
+    ok: true,
+    db,
+    mail: Boolean(env.RESEND_API_KEY),
+    google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    turnstile: Boolean(env.TURNSTILE_SECRET),
+    time: new Date().toISOString(),
+  });
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, "") || "/";
+    const method = request.method.toUpperCase();
+
+    try {
+      if (method === "GET" && path === "/") return html(pageHtml());
+      if (method === "GET" && path === "/styles.css") {
+        return new Response(stylesCss, {
+          headers: { "content-type": "text/css; charset=utf-8", "cache-control": "public, max-age=3600", ...SECURITY_HEADERS },
+        });
+      }
+      if (method === "GET" && path === "/app.js") {
+        return new Response(appJs, {
+          headers: { "content-type": "application/javascript; charset=utf-8", "cache-control": "public, max-age=3600", ...SECURITY_HEADERS },
+        });
+      }
+
+      if (method === "GET" && path === "/api/health") return handleHealth(env);
+      if (method === "POST" && path === "/api/auth/register") return handleRegister(request, env, ctx);
+      if (method === "POST" && path === "/api/auth/verify") return handleVerify(request, env, ctx);
+      if (method === "POST" && path === "/api/auth/resend") return handleResend(request, env, ctx);
+      if (method === "POST" && path === "/api/auth/login") return handleLogin(request, env, ctx);
+      if (method === "POST" && path === "/api/auth/logout") return handleLogout(request, env);
+      if (method === "GET" && path === "/api/auth/me") return handleMe(request, env);
+      if (method === "GET" && path === "/auth/google") return handleGoogleStart(request, env);
+      if (method === "GET" && path === "/auth/google/callback") return handleGoogleCallback(request, env, ctx);
+
+      return fail("not_found", "Route မတွေ့ပါ။", 404);
+    } catch (error) {
+      return fail("internal_error", String(error && error.message ? error.message : error), 500);
+    }
+  },
+};
