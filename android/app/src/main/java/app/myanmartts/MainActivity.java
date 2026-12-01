@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private static final String KEY_THEME = "theme";
     private static final String KEY_LANG = "lang";
     private static final String KEY_SCALE = "scale";
+    private static final String KEY_TTS_URL = "tts_url";
 
     private static final Map<String, String[]> TEXT = new HashMap<>();
 
@@ -74,7 +75,8 @@ public class MainActivity extends Activity {
                 "tts_title", "tts_ready", "tts_missing", "chars", "history", "loading",
                 "not_signed_in", "welcome", "network_error", "features",
                 "engine", "system_voice", "nara", "voice", "nara_off", "generating", "play",
-                "model", "hf_open", "license", "nara_note"
+                "model", "hf_open", "license", "nara_note", "tts_server", "tts_server_hint",
+                "save", "saved"
         };
         String[][] values = {
                 {"မြန်မာ TTS", "Myanmar TTS"},
@@ -146,6 +148,10 @@ public class MainActivity extends Activity {
                 {"လိုင်စင်", "License"},
                 {"Kokoro-based · မြန်မာ + English · အသံ ၄ မျိုး",
                         "Kokoro-based · Burmese + English · 4 voices"},
+                {"Nara TTS ဆာဗာ", "Nara TTS server"},
+                {"https://… (myanmar-tts serve)", "https://… (myanmar-tts serve)"},
+                {"သိမ်းမည်", "Save"},
+                {"သိမ်းပြီးပါပြီ", "Saved"},
         };
         for (int i = 0; i < keys.length; i++) TEXT.put(keys[i], values[i]);
     }
@@ -159,6 +165,7 @@ public class MainActivity extends Activity {
     private boolean naraChecked = false;
     private String ttsMode = "system";
     private String naraVoice = "shoon";
+    private String ttsUrl = "";
     private final List<String[]> naraVoices = new ArrayList<>();
 
     private LinearLayout content;
@@ -196,6 +203,7 @@ public class MainActivity extends Activity {
         lang = prefs.getString(KEY_LANG, "mm");
         darkTheme = prefs.getBoolean(KEY_THEME, true);
         scale = prefs.getFloat(KEY_SCALE, 1f);
+        ttsUrl = prefs.getString(KEY_TTS_URL, "");
         api = new Api(BuildConfig.DEFAULT_SERVER_URL);
         applyPalette();
         startTts();
@@ -597,27 +605,45 @@ public class MainActivity extends Activity {
     }
 
     private void loadTtsEngines() {
-        call("GET", "/api/tts/engines", null,
-                data -> {
-                    naraConfigured = data.optBoolean("configured", false);
-                    JSONArray engines = data.optJSONArray("engines");
-                    naraVoices.clear();
-                    if (engines != null) {
-                        for (int i = 0; i < engines.length(); i++) {
-                            JSONObject engine = engines.optJSONObject(i);
-                            if (engine == null || !"nara".equals(engine.optString("id"))) continue;
-                            JSONArray voices = engine.optJSONArray("voices");
-                            if (voices == null) continue;
-                            for (int j = 0; j < voices.length(); j++) {
-                                JSONObject voice = voices.optJSONObject(j);
-                                if (voice == null) continue;
-                                naraVoices.add(new String[]{voice.optString("id"), voice.optString("label")});
-                            }
-                        }
-                    }
+        if (ttsUrl == null || ttsUrl.isEmpty()) {
+            naraConfigured = false;
+            return;
+        }
+        final String url = ttsUrl.replaceAll("/+$", "") + "/v1/engines";
+        pool.execute(() -> {
+            try {
+                JSONObject data = api.getUrl(url);
+                ui.post(() -> {
+                    applyEngines(data);
                     if (screen == SCREEN_HOME) showHome();
-                },
-                error -> { });
+                    else if (screen == SCREEN_SETTINGS) showSettings();
+                });
+            } catch (Exception error) {
+                ui.post(() -> {
+                    naraConfigured = false;
+                    if (screen == SCREEN_HOME) showHome();
+                });
+            }
+        });
+    }
+
+    private void applyEngines(JSONObject data) {
+        naraConfigured = true;
+        JSONArray engines = data.optJSONArray("engines");
+        naraVoices.clear();
+        if (engines != null) {
+            for (int i = 0; i < engines.length(); i++) {
+                JSONObject engine = engines.optJSONObject(i);
+                if (engine == null || !"nara".equals(engine.optString("id"))) continue;
+                JSONArray voices = engine.optJSONArray("voices");
+                if (voices == null) continue;
+                for (int j = 0; j < voices.length(); j++) {
+                    JSONObject voice = voices.optJSONObject(j);
+                    if (voice == null) continue;
+                    naraVoices.add(new String[]{voice.optString("id"), voice.optString("label")});
+                }
+            }
+        }
     }
 
     private void speakNara(String text) {
@@ -631,10 +657,11 @@ public class MainActivity extends Activity {
         put(body, "text", text);
         put(body, "engine", "nara");
         put(body, "voice", naraVoice);
+        final String url = ttsUrl.replaceAll("/+$", "") + "/v1/synthesize";
         setBusy(true);
         pool.execute(() -> {
             try {
-                byte[] audio = api.postBytes("/api/tts", body);
+                byte[] audio = api.postUrl(url, body);
                 File file = new File(getCacheDir(), "nara.wav");
                 try (FileOutputStream out = new FileOutputStream(file)) {
                     out.write(audio);
@@ -797,6 +824,26 @@ public class MainActivity extends Activity {
             recreateUi();
         }));
         content.addView(sizeCard);
+
+        LinearLayout serverCard = card();
+        serverCard.addView(text(t("tts_server"), 13, MUTED));
+        final EditText serverField = input(t("tts_server_hint"),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        serverField.setText(ttsUrl);
+        serverCard.addView(serverField);
+        final TextView serverMsg = message();
+        Button save = button(t("save"), false);
+        save.setOnClickListener(v -> {
+            ttsUrl = value(serverField);
+            prefs.edit().putString(KEY_TTS_URL, ttsUrl).apply();
+            naraConfigured = false;
+            naraChecked = false;
+            setMessage(serverMsg, t("saved"), OK);
+            loadTtsEngines();
+        });
+        serverCard.addView(save);
+        serverCard.addView(serverMsg);
+        content.addView(serverCard);
 
         LinearLayout ttsCard = card();
         ttsCard.addView(text(t("tts_title"), 13, MUTED));

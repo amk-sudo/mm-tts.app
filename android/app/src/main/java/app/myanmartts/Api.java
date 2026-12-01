@@ -29,6 +29,38 @@ final class Api {
         return request("POST", path, body);
     }
 
+    JSONObject getUrl(String url) throws Exception {
+        HttpURLConnection conn = open(url);
+        conn.setRequestProperty("accept", "application/json");
+        int status = conn.getResponseCode();
+        String text = read(status >= 400 ? conn.getErrorStream() : conn.getInputStream());
+        JSONObject json = text.trim().isEmpty() ? new JSONObject() : new JSONObject(text);
+        if (status >= 400) {
+            throw new ApiException(json.optString("message", "TTS ဆာဗာ အမှား။"), status,
+                    json.optString("error", "tts_error"));
+        }
+        return json;
+    }
+
+    byte[] postUrl(String url, JSONObject body) throws Exception {
+        HttpURLConnection conn = open(url);
+        conn.setRequestMethod("POST");
+        conn.setDoOutput(true);
+        conn.setRequestProperty("accept", "audio/wav");
+        conn.setRequestProperty("content-type", "application/json; charset=utf-8");
+        try (OutputStream out = conn.getOutputStream()) {
+            out.write(body.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        int status = conn.getResponseCode();
+        if (status >= 400) {
+            String text = read(conn.getErrorStream());
+            JSONObject json = text.trim().isEmpty() ? new JSONObject() : new JSONObject(text);
+            throw new ApiException(json.optString("message", "TTS မအောင်မြင်ပါ။"), status,
+                    json.optString("error", "tts_failed"));
+        }
+        return readBytes(conn.getInputStream());
+    }
+
     byte[] postBytes(String path, JSONObject body) throws Exception {
         HttpURLConnection conn = open(path);
         conn.setRequestMethod("POST");

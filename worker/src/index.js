@@ -737,78 +737,6 @@ async function handlePayPage(request, env) {
   );
 }
 
-function ttsUpstream(env) {
-  const base = String(env.TTS_API_URL || "").replace(/\/+$/, "");
-  if (!base) return null;
-  return base;
-}
-
-function ttsHeaders(env) {
-  const headers = { accept: "application/json" };
-  if (env.TTS_API_KEY) headers["x-api-key"] = env.TTS_API_KEY;
-  return headers;
-}
-
-async function handleTtsEngines(request, env) {
-  const user = await currentUser(request, env);
-  if (!user) return fail("unauthenticated", "Sign in လုပ်ပါ။", 401);
-
-  const base = ttsUpstream(env);
-  if (!base) return json({ configured: false, engines: [] });
-
-  try {
-    const res = await fetch(`${base}/v1/engines`, { headers: ttsHeaders(env) });
-    if (!res.ok) return json({ configured: false, engines: [] });
-    const data = await res.json();
-    const engines = Array.isArray(data) ? data : data.engines || [];
-    return json({ configured: true, engines });
-  } catch {
-    return json({ configured: false, engines: [] });
-  }
-}
-
-async function handleTts(request, env) {
-  const user = await currentUser(request, env);
-  if (!user) return fail("unauthenticated", "Sign in လုပ်ပါ။", 401);
-
-  const base = ttsUpstream(env);
-  if (!base) return fail("tts_unavailable", "TTS ဆာဗာ မချိတ်ထားသေးပါ။", 503);
-
-  const body = await readJson(request);
-  const text = String(body.text || "").trim();
-  if (!text) return fail("empty_text", "စာသား ထည့်ပါ။", 400);
-  if (text.length > 2000) return fail("text_too_long", "စာသား ရှည်လွန်းပါတယ်။", 413);
-
-  const payload = {
-    text,
-    engine: String(body.engine || "nara"),
-    voice: String(body.voice || "shoon"),
-  };
-
-  let upstream;
-  try {
-    upstream = await fetch(`${base}/v1/synthesize`, {
-      method: "POST",
-      headers: { ...ttsHeaders(env), "content-type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-  } catch {
-    return fail("tts_unreachable", "TTS ဆာဗာ ချိတ်ဆက်မှု မအောင်မြင်ပါ။", 502);
-  }
-
-  if (!upstream.ok) {
-    return fail("tts_failed", `TTS မအောင်မြင်ပါ (${upstream.status})။`, 502);
-  }
-
-  return new Response(upstream.body, {
-    status: 200,
-    headers: {
-      "content-type": upstream.headers.get("content-type") || "audio/wav",
-      "cache-control": "no-store",
-    },
-  });
-}
-
 async function handlePaymentInfo(request, env) {
   const user = await currentUser(request, env);
   if (!user) return fail("unauthenticated", "Sign in လုပ်ပါ။", 401);
@@ -1037,8 +965,6 @@ export default {
         return json({ ok: true, endpoint: "telegram webhook", method: "POST" });
       }
       if (method === "GET" && path === "/pay") return handlePayPage(request, env);
-      if (method === "GET" && path === "/api/tts/engines") return handleTtsEngines(request, env);
-      if (method === "POST" && path === "/api/tts") return handleTts(request, env);
       if (method === "GET" && path === "/api/payment") return handlePaymentInfo(request, env);
       if (method === "POST" && path === "/api/payment") return handlePaymentCreate(request, env, ctx);
       if (method === "GET" && path === "/api/telegram/status") return handleTelegramStatus(request, env);
