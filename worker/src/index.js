@@ -9,6 +9,7 @@ import {
   approvalKeyboard,
   approvalMessage,
   editMessage,
+  ensureWebhook,
   formatStats,
   formatUserList,
   helpText,
@@ -17,6 +18,8 @@ import {
   parseCallback,
   sendMessage,
   userKeyboard,
+  webhookStatus,
+  webhookUrl,
 } from "./telegram.js";
 import { appJs, pageHtml, stylesCss } from "./ui.js";
 
@@ -525,6 +528,25 @@ async function handleTelegramWebhook(request, env, ctx) {
   return json({ ok: true });
 }
 
+function hasSecret(request, env) {
+  const provided = request.headers.get("x-telegram-bot-api-secret-token") || "";
+  return Boolean(env.TELEGRAM_WEBHOOK_SECRET) && provided === env.TELEGRAM_WEBHOOK_SECRET;
+}
+
+async function handleTelegramStatus(request, env) {
+  const status = await webhookStatus(env);
+  return json({ ...status, expected_url: webhookUrl(new URL(request.url).origin) });
+}
+
+async function handleTelegramSetup(request, env) {
+  if (!hasSecret(request, env)) {
+    return fail("forbidden", "Webhook secret မမှန်ပါ။", 403);
+  }
+  const result = await ensureWebhook(env, new URL(request.url).origin);
+  const status = await webhookStatus(env);
+  return json({ setup: result, status }, result.ok ? 200 : 502);
+}
+
 async function handleGoogleStart(request, env) {
   if (!env.GOOGLE_CLIENT_ID) {
     return fail("google_disabled", "Google sign-in မဖွင့်ထားပါ။", 501);
@@ -636,6 +658,10 @@ export default {
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const method = request.method.toUpperCase();
 
+    if (env.DEV_MODE !== "1") {
+      ctx.waitUntil(ensureWebhook(env, url.origin).catch(() => {}));
+    }
+
     try {
       if (method === "GET" && path === "/") return html(pageHtml());
       if (method === "GET" && path === "/styles.css") {
@@ -657,6 +683,8 @@ export default {
       if (method === "POST" && path === "/api/auth/logout") return handleLogout(request, env);
       if (method === "GET" && path === "/api/auth/me") return handleMe(request, env);
       if (method === "POST" && path === "/telegram/webhook") return handleTelegramWebhook(request, env, ctx);
+      if (method === "GET" && path === "/api/telegram/status") return handleTelegramStatus(request, env);
+      if (method === "POST" && path === "/api/telegram/setup") return handleTelegramSetup(request, env);
       if (method === "GET" && path === "/auth/google") return handleGoogleStart(request, env);
       if (method === "GET" && path === "/auth/google/callback") return handleGoogleCallback(request, env, ctx);
 

@@ -270,17 +270,27 @@ A row looks like:
 `🟢` means the account was seen in the last 5 minutes, `⚪` means offline.
 Statuses: `pending → active | rejected | deleted`.
 
-Secrets and webhook:
+Secrets:
 
 ```bash
 npx wrangler secret put TELE_BOT_TOKEN          # or TELEGRAM_BOT_TOKEN
 npx wrangler secret put TELEGRAM_CHAT_ID        # admin chat ids, comma separated
 npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
-
-curl "https://api.telegram.org/bot$TELE_BOT_TOKEN/setWebhook" \
-  -d "url=https://tts.amkyaw-dev.workers.dev/telegram/webhook" \
-  -d "secret_token=$TELEGRAM_WEBHOOK_SECRET"
 ```
+
+The Worker registers its own webhook: the first request after a deploy calls
+`setWebhook` with its own origin and caches the result in KV for 24 hours, so
+there is no manual `curl` step. Inspect or force it:
+
+```bash
+curl https://tts.amkyaw-dev.workers.dev/api/telegram/status
+
+curl -X POST https://tts.amkyaw-dev.workers.dev/api/telegram/setup \
+  -H "x-telegram-bot-api-secret-token: $TELEGRAM_WEBHOOK_SECRET"
+```
+
+Auto-registration is skipped while `DEV_MODE=1`, so `wrangler dev` never points
+the real bot at localhost.
 
 Only chat ids listed in `TELEGRAM_CHAT_ID` / `TELEGRAM_ADMIN_IDS` can use the
 bot; everything else gets a refusal.

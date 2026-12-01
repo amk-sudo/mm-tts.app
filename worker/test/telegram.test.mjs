@@ -11,7 +11,9 @@ import {
   isAdmin,
   parseCallback,
   presence,
+  shouldRegister,
   userKeyboard,
+  webhookUrl,
 } from "../src/telegram.js";
 
 const NOW = 1_800_000_000;
@@ -90,4 +92,16 @@ test("the approval message names the applicant", () => {
   const text = approvalMessage(user);
   assert.match(text, /Register တောင်းဆိုမှု/);
   assert.match(text, /aung@gmail\.com/);
+});
+
+test("the webhook url is built from the worker origin", () => {
+  assert.equal(webhookUrl("https://tts.example.workers.dev"), "https://tts.example.workers.dev/telegram/webhook");
+  assert.equal(webhookUrl("https://tts.example.workers.dev/"), "https://tts.example.workers.dev/telegram/webhook");
+  assert.equal(webhookUrl(""), "/telegram/webhook");
+});
+
+test("registration is skipped only when the url already matches", () => {
+  assert.equal(shouldRegister("https://a.workers.dev/telegram/webhook", "https://a.workers.dev/telegram/webhook"), false);
+  assert.equal(shouldRegister("", "https://a.workers.dev/telegram/webhook"), true);
+  assert.equal(shouldRegister("https://old.workers.dev/telegram/webhook", "https://new.workers.dev/telegram/webhook"), true);
 });

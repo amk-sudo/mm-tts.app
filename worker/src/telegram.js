@@ -99,6 +99,64 @@ export function parseCallback(data) {
   return { namespace, action, id };
 }
 
+export function webhookUrl(origin) {
+  return `${String(origin || "").replace(/\/+$/, "")}/telegram/webhook`;
+}
+
+export function shouldRegister(currentUrl, targetUrl) {
+  return String(currentUrl || "") !== String(targetUrl || "");
+}
+
+/**
+ * Registers the Worker's own /telegram/webhook with Telegram. Runs on the first
+ * request after a deploy and caches the result in KV so later requests skip the
+ * API call. Never runs in local dev, where the origin is not reachable.
+ */
+export async function ensureWebhook(env, origin) {
+  const token = botToken(env);
+  if (!token) return { ok: false, reason: "no_bot_token" };
+
+  const target = webhookUrl(origin);
+  const cacheKey = "tg:webhook:url";
+  if ((await env.TTS_KV.get(cacheKey)) === target) {
+    return { ok: true, url: target, cached: true };
+  }
+
+  const info = await tg(env, "getWebhookInfo", {});
+  if (!info.ok) {
+    return { ok: false, reason: info.description || "get_webhook_info_failed", url: target };
+  }
+  if (!shouldRegister(info.result?.url, target)) {
+    await env.TTS_KV.put(cacheKey, target, { expirationTtl: 86400 });
+    return { ok: true, url: target, already: true };
+  }
+
+  const payload = { url: target, allowed_updates: ["message", "callback_query"] };
+  if (env.TELEGRAM_WEBHOOK_SECRET) payload.secret_token = env.TELEGRAM_WEBHOOK_SECRET;
+  const result = await tg(env, "setWebhook", payload);
+  if (!result.ok) {
+    return { ok: false, reason: result.description || "set_webhook_failed", url: target };
+  }
+  await env.TTS_KV.put(cacheKey, target, { expirationTtl: 86400 });
+  return { ok: true, url: target, registered: true };
+}
+
+export async function webhookStatus(env) {
+  const token = botToken(env);
+  if (!token) return { ok: false, reason: "no_bot_token" };
+  const info = await tg(env, "getWebhookInfo", {});
+  if (!info.ok) return { ok: false, reason: info.description || "get_webhook_info_failed" };
+  const result = info.result || {};
+  return {
+    ok: true,
+    url: result.url || "",
+    pending_updates: result.pending_update_count || 0,
+    last_error: result.last_error_message || null,
+    last_error_at: result.last_error_date ? new Date(result.last_error_date * 1000).toISOString() : null,
+    has_secret: Boolean(env.TELEGRAM_WEBHOOK_SECRET),
+  };
+}
+
 export function presence(user, nowSec = Math.floor(Date.now() / 1000)) {
   const lastSeen = Number(user.last_seen_at || 0);
   return lastSeen && nowSec - lastSeen <= ONLINE_WINDOW_SEC ? "🟢" : "⚪";
