@@ -241,6 +241,50 @@ Disposable domains are always rejected.
 | `GET /auth/google` | Google OAuth start / callback |
 | `GET /api/health` | D1, mail, Google, Turnstile status |
 
+### Telegram admin bot
+
+Every verified registration pings the admins with **✅ လက်ခံ / ❌ ငြင်းပယ် / 🗑 ပျက်ဖျက်**
+buttons. Approving flips the account to `active`; rejecting or deleting revokes
+its sessions immediately.
+
+Menu (`/start`):
+
+```
+👥 Active Users   ⏳ Pending
+📊 Stats          ℹ️ Help
+```
+
+| Command | Result |
+|---|---|
+| `/start`, `/menu` | inline keyboard menu |
+| `/users` | active users |
+| `/pending` | registrations waiting for approval |
+| `/stats` | counts per status plus 5-minute online count |
+
+A row looks like:
+
+```
+1. 🟢 @aung · 2026-12-01 · aung@gmail.com · ✅ active
+```
+
+`🟢` means the account was seen in the last 5 minutes, `⚪` means offline.
+Statuses: `pending → active | rejected | deleted`.
+
+Secrets and webhook:
+
+```bash
+npx wrangler secret put TELE_BOT_TOKEN          # or TELEGRAM_BOT_TOKEN
+npx wrangler secret put TELEGRAM_CHAT_ID        # admin chat ids, comma separated
+npx wrangler secret put TELEGRAM_WEBHOOK_SECRET
+
+curl "https://api.telegram.org/bot$TELE_BOT_TOKEN/setWebhook" \
+  -d "url=https://tts.amkyaw-dev.workers.dev/telegram/webhook" \
+  -d "secret_token=$TELEGRAM_WEBHOOK_SECRET"
+```
+
+Only chat ids listed in `TELEGRAM_CHAT_ID` / `TELEGRAM_ADMIN_IDS` can use the
+bot; everything else gets a refusal.
+
 ### Setup
 
 ```bash

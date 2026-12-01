@@ -141,9 +141,14 @@ export const appJs = `
     document.querySelectorAll("form[data-view]").forEach(function (f) { f.classList.add("hide"); });
     $("tabs").classList.add("hide");
     $("signed").classList.remove("hide");
-    $("signed-msg").textContent = "Signed in as " + user.email + (user.provider === "google" ? " (Google)" : "");
-    $("title").textContent = "You are verified";
-    $("lead").textContent = "Gmail လိပ်စာ အတည်ပြုပြီးပါပြီ။";
+    var pending = user.status && user.status !== "active";
+    $("signed-msg").textContent = pending
+      ? "⏳ Admin အတည်ပြုချက် စောင့်နေသည် — " + user.email
+      : "Signed in as " + user.email + (user.provider === "google" ? " (Google)" : "");
+    $("title").textContent = pending ? "Pending approval" : "You are verified";
+    $("lead").textContent = pending
+      ? "Telegram bot ကနေ admin အတည်ပြုပြီးရင် အသုံးပြုနိုင်ပါမယ်။"
+      : "Gmail လိပ်စာ အတည်ပြုပြီးပါပြီ။";
   }
 
   document.querySelectorAll(".tab").forEach(function (tab) {

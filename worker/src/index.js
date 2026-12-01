@@ -1,6 +1,23 @@
 import { hashPassword, randomCode, randomToken, sha256Hex, uuid, verifyPassword } from "./crypto.js";
 import { checkEmail, normalizeEmail } from "./email-check.js";
 import { sendVerificationCode } from "./mail.js";
+import {
+  MAIN_MENU,
+  actionResultText,
+  adminIds,
+  answerCallback,
+  approvalKeyboard,
+  approvalMessage,
+  editMessage,
+  formatStats,
+  formatUserList,
+  helpText,
+  isAdmin,
+  listLimit,
+  parseCallback,
+  sendMessage,
+  userKeyboard,
+} from "./telegram.js";
 import { appJs, pageHtml, stylesCss } from "./ui.js";
 
 const COOKIE = "rs_session";
@@ -99,7 +116,23 @@ function publicUser(row) {
     email_verified: Boolean(row.email_verified),
     provider: row.provider,
     display_name: row.display_name || null,
+    status: row.status || "pending",
   };
+}
+
+async function touchUser(env, userId) {
+  await env.TTS_DB.prepare("UPDATE users SET last_seen_at = ? WHERE id = ?")
+    .bind(Math.floor(Date.now() / 1000), userId)
+    .run()
+    .catch(() => {});
+}
+
+async function notifyAdminsNewUser(env, user) {
+  const ids = adminIds(env);
+  if (!ids.length) return;
+  const text = approvalMessage(user);
+  const keyboard = approvalKeyboard(user.id);
+  await Promise.all(ids.map((id) => sendMessage(env, id, text, keyboard).catch(() => {})));
 }
 
 async function createSession(env, userId, request) {
@@ -264,6 +297,8 @@ async function handleVerify(request, env, ctx) {
   ]);
 
   const token = await createSession(env, user.id, request);
+  await touchUser(env, user.id);
+  ctx.waitUntil(notifyAdminsNewUser(env, { ...user, email_verified: 1 }));
   await logEvent(env, ctx, "verify", true, user.id, email, request);
   return json(
     { status: "verified", user: publicUser({ ...user, email_verified: 1 }) },
@@ -320,9 +355,17 @@ async function handleLogin(request, env, ctx) {
   if (!user.email_verified) {
     return fail("needs_verification", "Email အတည်ပြုရန် လိုအပ်ပါတယ်။ ကုဒ် ထည့်ပါ။", 403);
   }
+  if (user.status === "pending") {
+    return fail("pending_approval", "Admin အတည်ပြုချက် စောင့်နေပါသည်။", 403);
+  }
+  if (user.status === "rejected" || user.status === "deleted") {
+    return fail("account_blocked", "ဒီ account ကို အသုံးပြုခွင့် မရှိတော့ပါ။", 403);
+  }
 
   const now = Math.floor(Date.now() / 1000);
-  await env.TTS_DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(now, user.id).run();
+  await env.TTS_DB.prepare("UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?")
+    .bind(now, now, user.id)
+    .run();
   const token = await createSession(env, user.id, request);
   await logEvent(env, ctx, "login", true, user.id, email, request);
   return json({ status: "ok", user: publicUser(user) }, 200, {
@@ -344,7 +387,142 @@ async function handleLogout(request, env) {
 async function handleMe(request, env) {
   const user = await currentUser(request, env);
   if (!user) return fail("unauthenticated", "Sign in လုပ်ထားခြင်း မရှိပါ။", 401);
+  await touchUser(env, user.id);
   return json({ user: publicUser(user) });
+}
+
+async function listUsers(env, status) {
+  const query = status
+    ? "SELECT * FROM users WHERE status = ? ORDER BY created_at DESC LIMIT ?"
+    : "SELECT * FROM users ORDER BY created_at DESC LIMIT ?";
+  const statement = env.TTS_DB.prepare(query);
+  const bound = status ? statement.bind(status, listLimit()) : statement.bind(listLimit());
+  const { results } = await bound.all();
+  return results || [];
+}
+
+async function statsText(env) {
+  const row = await env.TTS_DB.prepare(
+    `SELECT
+       COUNT(*) AS total,
+       SUM(CASE WHEN status = 'active'   THEN 1 ELSE 0 END) AS active,
+       SUM(CASE WHEN status = 'pending'  THEN 1 ELSE 0 END) AS pending,
+       SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) AS rejected,
+       SUM(CASE WHEN status = 'deleted'  THEN 1 ELSE 0 END) AS deleted,
+       SUM(CASE WHEN last_seen_at > ? THEN 1 ELSE 0 END) AS online
+     FROM users`,
+  )
+    .bind(Math.floor(Date.now() / 1000) - 300)
+    .first();
+  return formatStats(row || {});
+}
+
+async function applyAdminAction(env, action, userId, adminName) {
+  const now = Math.floor(Date.now() / 1000);
+  if (action === "accept") {
+    await env.TTS_DB.prepare("UPDATE users SET status = 'active', approved_at = ?, approved_by = ? WHERE id = ?")
+      .bind(now, adminName, userId)
+      .run();
+  } else {
+    const status = action === "reject" ? "rejected" : "deleted";
+    await env.TTS_DB.batch([
+      env.TTS_DB.prepare("UPDATE users SET status = ?, approved_by = ? WHERE id = ?").bind(status, adminName, userId),
+      env.TTS_DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(userId),
+      env.TTS_DB.prepare("DELETE FROM email_codes WHERE email_norm = (SELECT email_norm FROM users WHERE id = ?)").bind(userId),
+    ]);
+  }
+  return env.TTS_DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
+}
+
+async function handleCallbackQuery(env, query) {
+  const chatId = query.message?.chat?.id;
+  const messageId = query.message?.message_id;
+  const from = query.from || {};
+  const adminName = from.username ? `@${from.username}` : String(from.id || "");
+
+  if (!isAdmin(env, chatId)) {
+    await answerCallback(env, query.id, "ခွင့်မပြုပါ");
+    return;
+  }
+
+  const { namespace, action, id } = parseCallback(query.data);
+  const now = Math.floor(Date.now() / 1000);
+
+  if (namespace === "menu") {
+    await answerCallback(env, query.id);
+    if (action === "users") {
+      return editMessage(env, chatId, messageId, formatUserList("👥 Active Users", await listUsers(env, "active"), now), MAIN_MENU);
+    }
+    if (action === "pending") {
+      return editMessage(env, chatId, messageId, formatUserList("⏳ Pending", await listUsers(env, "pending"), now), MAIN_MENU);
+    }
+    if (action === "stats") {
+      return editMessage(env, chatId, messageId, await statsText(env), MAIN_MENU);
+    }
+    if (action === "help") {
+      return editMessage(env, chatId, messageId, helpText(), MAIN_MENU);
+    }
+    return editMessage(env, chatId, messageId, "<b>Recap Studio admin</b>", MAIN_MENU);
+  }
+
+  if (namespace === "act") {
+    if (!["accept", "reject", "delete"].includes(action)) {
+      await answerCallback(env, query.id, "Unknown action");
+      return;
+    }
+    const updated = await applyAdminAction(env, action, id, adminName);
+    if (!updated) {
+      await answerCallback(env, query.id, "User မတွေ့ပါ");
+      return;
+    }
+    const labels = { accept: "✅ လက်ခံပြီး", reject: "❌ ငြင်းပယ်ပြီး", delete: "🗑 ပျက်ဖျက်ပြီး" };
+    await answerCallback(env, query.id, labels[action]);
+    return editMessage(env, chatId, messageId, actionResultText(action, updated, adminName), userKeyboard(id, updated.status));
+  }
+
+  await answerCallback(env, query.id, "Unknown command");
+}
+
+async function processTelegramUpdate(env, update) {
+  if (update.callback_query) return handleCallbackQuery(env, update.callback_query);
+
+  const message = update.message || update.channel_post;
+  if (!message) return;
+  const chatId = message.chat?.id;
+  const text = String(message.text || "").trim();
+  const command = text.split(/\s+/)[0].replace(/@.*$/, "");
+
+  if (!isAdmin(env, chatId)) {
+    await sendMessage(env, chatId, "⛔ ဒီ bot ကို admin ပဲ သုံးနိုင်ပါတယ်။");
+    return;
+  }
+
+  const now = Math.floor(Date.now() / 1000);
+  switch (command) {
+    case "/start":
+    case "/menu":
+      return sendMessage(env, chatId, "<b>Recap Studio admin</b>\n\nMenu ကို ရွေးပါ။", MAIN_MENU);
+    case "/users":
+      return sendMessage(env, chatId, formatUserList("👥 Active Users", await listUsers(env, "active"), now), MAIN_MENU);
+    case "/pending":
+      return sendMessage(env, chatId, formatUserList("⏳ Pending", await listUsers(env, "pending"), now), MAIN_MENU);
+    case "/stats":
+      return sendMessage(env, chatId, await statsText(env), MAIN_MENU);
+    default:
+      return sendMessage(env, chatId, helpText(), MAIN_MENU);
+  }
+}
+
+async function handleTelegramWebhook(request, env, ctx) {
+  if (env.TELEGRAM_WEBHOOK_SECRET) {
+    const provided = request.headers.get("x-telegram-bot-api-secret-token") || "";
+    if (provided !== env.TELEGRAM_WEBHOOK_SECRET) {
+      return fail("forbidden", "Webhook secret မမှန်ပါ။", 403);
+    }
+  }
+  const update = await readJson(request);
+  ctx.waitUntil(processTelegramUpdate(env, update).catch(() => {}));
+  return json({ ok: true });
 }
 
 async function handleGoogleStart(request, env) {
@@ -446,6 +624,8 @@ async function handleHealth(env) {
     mail: Boolean(env.RESEND_API_KEY),
     google: Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     turnstile: Boolean(env.TURNSTILE_SECRET),
+    telegram: adminIds(env).length > 0,
+    telegram_bot: Boolean(env.TELEGRAM_BOT_TOKEN || env.TELE_BOT_TOKEN),
     time: new Date().toISOString(),
   });
 }
@@ -476,6 +656,7 @@ export default {
       if (method === "POST" && path === "/api/auth/login") return handleLogin(request, env, ctx);
       if (method === "POST" && path === "/api/auth/logout") return handleLogout(request, env);
       if (method === "GET" && path === "/api/auth/me") return handleMe(request, env);
+      if (method === "POST" && path === "/telegram/webhook") return handleTelegramWebhook(request, env, ctx);
       if (method === "GET" && path === "/auth/google") return handleGoogleStart(request, env);
       if (method === "GET" && path === "/auth/google/callback") return handleGoogleCallback(request, env, ctx);
 
