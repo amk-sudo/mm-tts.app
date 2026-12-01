@@ -94,6 +94,7 @@ export function pageHtml() {
 
     <div id="msg" class="msg hide"></div>
     <p class="meta" id="meta"></p>
+    <p class="meta"><a href="/download/mm-tts.apk">📱 Android APK ရယူရန်</a> · v1.1</p>
   </div>
 </div>
 <script src="/app.js" defer></script>
