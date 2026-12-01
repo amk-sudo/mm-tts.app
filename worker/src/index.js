@@ -21,6 +21,7 @@ import {
   webhookStatus,
   webhookUrl,
 } from "./telegram.js";
+import { applySchema } from "./schema.js";
 import { appJs, pageHtml, stylesCss } from "./ui.js";
 
 const COOKIE = "rs_session";
@@ -533,13 +534,26 @@ function hasSecret(request, env) {
   return Boolean(env.TELEGRAM_WEBHOOK_SECRET) && provided === env.TELEGRAM_WEBHOOK_SECRET;
 }
 
+async function handleMigrate(request, env) {
+  const probe = await env.TTS_DB.prepare(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'",
+  )
+    .first()
+    .catch(() => null);
+  if (probe && !hasSecret(request, env)) {
+    return fail("forbidden", "Webhook secret မမှန်ပါ။", 403);
+  }
+  const applied = await applySchema(env);
+  return json({ ok: true, applied });
+}
+
 async function handleTelegramStatus(request, env) {
   const status = await webhookStatus(env);
   return json({ ...status, expected_url: webhookUrl(new URL(request.url).origin) });
 }
 
 async function handleTelegramSetup(request, env) {
-  if (!hasSecret(request, env)) {
+  if (env.TELEGRAM_WEBHOOK_SECRET && !hasSecret(request, env)) {
     return fail("forbidden", "Webhook secret မမှန်ပါ။", 403);
   }
   const result = await ensureWebhook(env, new URL(request.url).origin);
@@ -686,6 +700,7 @@ export default {
       }
       if (method === "GET" && path === "/api/telegram/status") return handleTelegramStatus(request, env);
       if (method === "POST" && path === "/api/telegram/setup") return handleTelegramSetup(request, env);
+      if (method === "POST" && path === "/api/admin/migrate") return handleMigrate(request, env);
       if (method === "GET" && path === "/auth/google") return handleGoogleStart(request, env);
       if (method === "GET" && path === "/auth/google/callback") return handleGoogleCallback(request, env, ctx);
 

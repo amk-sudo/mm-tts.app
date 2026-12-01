@@ -6,7 +6,7 @@ import { checkEmail, isDisposable, isGmail, isValidFormat, normalizeEmail } from
 
 test("password hashes verify and reject wrong input", async () => {
   const stored = await hashPassword("StrongPass123");
-  assert.match(stored, /^pbkdf2\$210000\$/);
+  assert.match(stored, /^pbkdf2\$100000\$/);
   assert.equal(await verifyPassword("StrongPass123", stored), true);
   assert.equal(await verifyPassword("strongpass123", stored), false);
   assert.equal(await verifyPassword("", stored), false);

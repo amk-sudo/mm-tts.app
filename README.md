@@ -204,7 +204,7 @@ worker/
   wrangler.jsonc        D1 (TTS_DB) + KV (TTS_KV) bindings
   migrations/0001_auth.sql
   src/index.js          router + handlers
-  src/crypto.js         PBKDF2-SHA256 (210k), session tokens, 6-digit codes
+  src/crypto.js         PBKDF2-SHA256 (100k, the Workers ceiling), sessions, codes
   src/email-check.js    MX lookup over DNS-over-HTTPS, disposable blocklist
   src/mail.js           Resend delivery
   src/ui.js             register / verify / sign-in page
@@ -303,6 +303,8 @@ bot; everything else gets a refusal.
 cd worker
 npm install
 npx wrangler d1 migrations apply TTS_DB --remote
+# or let the Worker create its own tables when the token lacks D1 permission:
+#   curl -X POST https://tts.amkyaw-dev.workers.dev/api/admin/migrate
 
 npx wrangler secret put RESEND_API_KEY      # verification mail
 npx wrangler secret put TURNSTILE_SECRET    # optional captcha
