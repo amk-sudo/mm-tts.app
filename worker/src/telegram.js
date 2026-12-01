@@ -32,7 +32,29 @@ export async function tg(env, method, payload) {
     headers: { "content-type": "application/json" },
     body: JSON.stringify(payload || {}),
   });
-  return response.json().catch(() => ({ ok: false, error: "bad_response" }));
+  const data = await response.json().catch(() => ({ ok: false, error: "bad_response" }));
+  if (!data.ok) console.error(`telegram ${method} failed`, response.status, JSON.stringify(data).slice(0, 300));
+  return data;
+}
+
+export const BOT_COMMANDS = [
+  { command: "start", description: "Menu ဖွင့်" },
+  { command: "users", description: "Active users" },
+  { command: "pending", description: "အတည်ပြုချက် စောင့်နေသူများ" },
+  { command: "online", description: "Online users" },
+  { command: "stats", description: "အနှစ်ချုပ်" },
+  { command: "payments", description: "ငွေပေးချေမှုများ" },
+  { command: "settings", description: "စနစ် အခြေအနေ" },
+  { command: "help", description: "အကူအညီ" },
+];
+
+// Fills the "/" list and adds the ☰ Menu button next to the message box.
+export async function ensureCommands(env) {
+  const [commands, menu] = await Promise.all([
+    tg(env, "setMyCommands", { commands: BOT_COMMANDS }),
+    tg(env, "setChatMenuButton", { menu_button: { type: "commands" } }),
+  ]);
+  return { ok: commands.ok && menu.ok, commands, menu };
 }
 
 export function sendMessage(env, chatId, text, keyboard) {

@@ -9,6 +9,7 @@ import {
   approvalKeyboard,
   approvalMessage,
   editMessage,
+  ensureCommands,
   ensureWebhook,
   formatSettings,
   formatStats,
@@ -19,6 +20,7 @@ import {
   parseCallback,
   sendMessage,
   sendPhoto,
+  tg,
   userKeyboard,
   webhookStatus,
   webhookUrl,
@@ -670,6 +672,27 @@ async function handleMigrate(request, env) {
   return json({ ok: true, applied });
 }
 
+async function handleTelegramTest(request, env) {
+  if (env.TELEGRAM_WEBHOOK_SECRET && !hasSecret(request, env)) {
+    return fail("forbidden", "Webhook secret မမှန်ပါ။", 403);
+  }
+  const ids = adminIds(env);
+  if (!ids.length) return fail("no_admin", "TELEGRAM_CHAT_ID မသတ်မှတ်ရသေးပါ။", 400);
+
+  const results = await Promise.all(
+    ids.map(async (chatId) => ({
+      chatId,
+      sent: await sendMessage(env, chatId, "<b>Myanmar TTS App</b>\n\nMenu စမ်းသပ်မှု ✅", MAIN_MENU),
+    })),
+  );
+  const commands = await tg(env, "getMyCommands", {});
+  return json({
+    admins: ids,
+    commands: commands.ok ? commands.result.map((item) => `/${item.command}`) : commands.description,
+    results,
+  });
+}
+
 async function handleTelegramStatus(request, env) {
   const status = await webhookStatus(env);
   return json({ ...status, expected_url: webhookUrl(new URL(request.url).origin) });
@@ -680,6 +703,7 @@ async function handleTelegramSetup(request, env) {
     return fail("forbidden", "Webhook secret မမှန်ပါ။", 403);
   }
   const result = await ensureWebhook(env, new URL(request.url).origin);
+  const commands = await ensureCommands(env);
   const status = await webhookStatus(env);
   return json({ setup: result, status }, result.ok ? 200 : 502);
 }
@@ -936,6 +960,7 @@ export default {
       if (method === "POST" && path === "/api/payment") return handlePaymentCreate(request, env, ctx);
       if (method === "GET" && path === "/api/telegram/status") return handleTelegramStatus(request, env);
       if (method === "POST" && path === "/api/telegram/setup") return handleTelegramSetup(request, env);
+      if (method === "POST" && path === "/api/telegram/test") return handleTelegramTest(request, env);
       if (method === "POST" && path === "/api/admin/migrate") return handleMigrate(request, env);
       if (method === "POST" && path === "/api/admin/bootstrap") return handleAdminBootstrap(request, env);
       if (method === "GET" && path === "/auth/google") return handleGoogleStart(request, env);
