@@ -507,6 +507,16 @@ async function applyAdminAction(env, action, userId, adminName) {
   return env.TTS_DB.prepare("SELECT * FROM users WHERE id = ?").bind(userId).first();
 }
 
+// Telegram rejects edits that change nothing, so fall back to a fresh message
+// and always toast the button so a tap never looks like a no-op.
+async function editOrSend(env, chatId, messageId, text, keyboard) {
+  if (messageId) {
+    const edited = await editMessage(env, chatId, messageId, text, keyboard);
+    if (edited?.ok || /not modified/i.test(edited?.description || "")) return edited;
+  }
+  return sendMessage(env, chatId, text, keyboard);
+}
+
 async function handleCallbackQuery(env, query) {
   const chatId = query.message?.chat?.id;
   const messageId = query.message?.message_id;
@@ -521,24 +531,29 @@ async function handleCallbackQuery(env, query) {
   const { namespace, action, id } = parseCallback(query.data);
 
   if (namespace === "menu") {
-    await answerCallback(env, query.id);
     if (["users", "pending", "online"].includes(action)) {
+      await answerCallback(env, query.id, LIST_TITLES[action]);
       const view = await renderList(env, action, id);
-      return editMessage(env, chatId, messageId, view.text, view.keyboard);
+      return editOrSend(env, chatId, messageId, view.text, view.keyboard);
     }
     if (action === "stats") {
-      return editMessage(env, chatId, messageId, await statsText(env), MAIN_MENU);
+      await answerCallback(env, query.id, "📊 Stats");
+      return editOrSend(env, chatId, messageId, await statsText(env), MAIN_MENU);
     }
     if (action === "settings") {
-      return editMessage(env, chatId, messageId, await settingsText(env), MAIN_MENU);
+      await answerCallback(env, query.id, "⚙️ Settings");
+      return editOrSend(env, chatId, messageId, await settingsText(env), MAIN_MENU);
     }
     if (action === "payments") {
-      return editMessage(env, chatId, messageId, formatPaymentTable("💳 Pending payments", await pendingPayments(env)), MAIN_MENU);
+      await answerCallback(env, query.id, "💳 Payments");
+      return editOrSend(env, chatId, messageId, formatPaymentTable("💳 Pending payments", await pendingPayments(env)), MAIN_MENU);
     }
     if (action === "help") {
-      return editMessage(env, chatId, messageId, helpText(), MAIN_MENU);
+      await answerCallback(env, query.id, "ℹ️ Help");
+      return editOrSend(env, chatId, messageId, helpText(), MAIN_MENU);
     }
-    return editMessage(env, chatId, messageId, "<b>Myanmar TTS App admin</b>\n\nMenu ကို ရွေးပါ။", MAIN_MENU);
+    await answerCallback(env, query.id, "Menu");
+    return editOrSend(env, chatId, messageId, "<b>Myanmar TTS App admin</b>\n\nMenu ကို ရွေးပါ။", MAIN_MENU);
   }
 
   if (namespace === "act") {
@@ -553,7 +568,7 @@ async function handleCallbackQuery(env, query) {
     }
     const labels = { accept: "✅ လက်ခံပြီး", reject: "❌ ငြင်းပယ်ပြီး", delete: "🗑 ပျက်ဖျက်ပြီး" };
     await answerCallback(env, query.id, labels[action]);
-    return editMessage(env, chatId, messageId, actionResultText(action, updated, adminName), userKeyboard(id, updated.status));
+    return editOrSend(env, chatId, messageId, actionResultText(action, updated, adminName), userKeyboard(id, updated.status));
   }
 
   if (namespace === "pay") {
@@ -567,7 +582,7 @@ async function handleCallbackQuery(env, query) {
       return;
     }
     await answerCallback(env, query.id, action === "ok" ? "✅ အတည်ပြုပြီး" : "❌ ငြင်းပယ်ပြီး");
-    return editMessage(env, chatId, messageId, paymentResultText(action, payment, payment, adminName));
+    return editOrSend(env, chatId, messageId, paymentResultText(action, payment, payment, adminName));
   }
 
   await answerCallback(env, query.id, "Unknown command");
