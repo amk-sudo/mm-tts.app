@@ -1,5 +1,4 @@
 const ONLINE_WINDOW_SEC = 300;
-const LIST_LIMIT = 30;
 
 const STATUS_LABEL = {
   active: "✅ active",
@@ -68,7 +67,11 @@ export const MAIN_MENU = {
       { text: "⏳ Pending", callback_data: "menu:pending" },
     ],
     [
+      { text: "🟢 Online", callback_data: "menu:online" },
       { text: "📊 Stats", callback_data: "menu:stats" },
+    ],
+    [
+      { text: "⚙️ Settings", callback_data: "menu:settings" },
       { text: "ℹ️ Help", callback_data: "menu:help" },
     ],
   ],
@@ -173,23 +176,75 @@ export function startDate(user) {
   return seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : "—";
 }
 
-export function formatUserRow(index, user, nowSec) {
-  return [
-    `${index}. ${presence(user, nowSec)} ${displayName(user)}`,
-    startDate(user),
-    user.email,
-    STATUS_LABEL[user.status] || user.status,
-  ].join(" · ");
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
 }
 
-export function formatUserList(title, users, nowSec) {
+function cell(value, width) {
+  const text = String(value ?? "");
+  const clipped = text.length > width ? `${text.slice(0, Math.max(0, width - 1))}…` : text;
+  return clipped.padEnd(width, " ");
+}
+
+export const COLUMNS = { index: 3, user: 16, start: 10, email: 26 };
+
+export function formatUserTable(title, users, nowSec, page = 0, pageSize = 10) {
   if (!users.length) return `<b>${title}</b>\n\n<i>စာရင်း မရှိပါ။</i>`;
-  const lines = users.map((user, index) => formatUserRow(index + 1, user, nowSec));
+
+  const header = [
+    cell("#", COLUMNS.index),
+    cell("User", COLUMNS.user),
+    cell("Start", COLUMNS.start),
+    cell("Gmail", COLUMNS.email),
+    "Status",
+  ]
+    .join(" ")
+    .trimEnd();
+
+  const rows = users.map((user, index) =>
+    [
+      cell(page * pageSize + index + 1, COLUMNS.index),
+      cell(displayName(user), COLUMNS.user),
+      cell(startDate(user), COLUMNS.start),
+      cell(user.email, COLUMNS.email),
+      `${presence(user, nowSec)} ${user.status || "pending"}`,
+    ]
+      .join(" ")
+      .trimEnd(),
+  );
+
+  const width = Math.max(header.length, ...rows.map((row) => row.length));
+  const body = [header, "─".repeat(width), ...rows].join("\n");
+  return `<b>${title}</b>\n<pre>${escapeHtml(body)}</pre>`;
+}
+
+export function listKeyboard(kind, page, total, pageSize = 10) {
+  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const nav = [];
+  if (page > 0) nav.push({ text: "◀ ရှေ့", callback_data: `menu:${kind}:${page - 1}` });
+  nav.push({ text: `${page + 1}/${pages}`, callback_data: "menu:home" });
+  if (page + 1 < pages) nav.push({ text: "နောက် ▶", callback_data: `menu:${kind}:${page + 1}` });
+  return { inline_keyboard: [nav, [{ text: "◀️ Menu", callback_data: "menu:home" }]] };
+}
+
+export function formatSettings({ db, mail, webhookSecret, admins, requireGmail, bot }) {
+  const mark = (ok) => (ok ? "✅" : "❌");
   return [
-    `<b>${title}</b>`,
-    "<i>NO · 🟢 online / ⚪ offline · name · start · gmail · status</i>",
+    "<b>⚙️ Settings</b>",
     "",
-    ...lines,
+    `<pre>${escapeHtml(
+      [
+        `${mark(db)}  D1 database`,
+        `${mark(mail)}  Mail provider (RESEND_API_KEY)`,
+        `${mark(bot)}  Bot token`,
+        `${mark(webhookSecret)}  Webhook secret`,
+        `${mark(admins.length > 0)}  Admin chat ids: ${admins.join(", ") || "—"}`,
+        `${mark(true)}  Gmail only: ${requireGmail ? "on" : "off"}`,
+      ].join("\n"),
+    )}</pre>`,
   ].join("\n");
 }
 
@@ -212,8 +267,10 @@ export function helpText() {
     "",
     "/start — menu",
     "/users — active users",
-    "/pending — အတည်ပြုချက် စောင့်နေသူများ",
+    "/pending — အတည်ပြုချက်စောင့်နေသူများ",
+    "/online — ၅ မိနစ်အတွင်း ဝင်ထားသူများ",
     "/stats — အနှစ်ချုပ်",
+    "/settings — စနစ် အခြေအနေ",
     "",
     "Register တောင်းဆိုမှု တစ်ခု ဝင်လာတိုင်း ✅ / ❌ / 🗑 ခလုတ်တွေ ပါတဲ့ message ရောက်ပါမယ်။",
   ].join("\n");
@@ -249,8 +306,4 @@ export function actionResultText(action, user, adminName) {
   ]
     .filter(Boolean)
     .join("\n");
-}
-
-export function listLimit() {
-  return LIST_LIMIT;
 }

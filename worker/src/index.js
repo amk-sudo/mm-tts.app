@@ -10,11 +10,12 @@ import {
   approvalMessage,
   editMessage,
   ensureWebhook,
+  formatSettings,
   formatStats,
-  formatUserList,
+  formatUserTable,
   helpText,
   isAdmin,
-  listLimit,
+  listKeyboard,
   parseCallback,
   sendMessage,
   userKeyboard,
@@ -395,14 +396,55 @@ async function handleMe(request, env) {
   return json({ user: publicUser(user) });
 }
 
-async function listUsers(env, status) {
-  const query = status
-    ? "SELECT * FROM users WHERE status = ? ORDER BY created_at DESC LIMIT ?"
-    : "SELECT * FROM users ORDER BY created_at DESC LIMIT ?";
-  const statement = env.TTS_DB.prepare(query);
-  const bound = status ? statement.bind(status, listLimit()) : statement.bind(listLimit());
-  const { results } = await bound.all();
-  return results || [];
+const LIST_TITLES = {
+  users: "👥 Active Users",
+  pending: "⏳ Pending",
+  online: "🟢 Online (5 min)",
+};
+
+const PAGE_SIZE = 10;
+
+function listFilter(kind, nowSec) {
+  if (kind === "pending") return { where: "status = 'pending'", binds: [] };
+  if (kind === "online") return { where: "last_seen_at > ?", binds: [nowSec - 300] };
+  return { where: "status = 'active'", binds: [] };
+}
+
+async function listUsers(env, kind, page = 0, pageSize = PAGE_SIZE) {
+  const now = Math.floor(Date.now() / 1000);
+  const { where, binds } = listFilter(kind, now);
+  const offset = Math.max(0, Number(page) || 0) * pageSize;
+  const [rows, count] = await Promise.all([
+    env.TTS_DB.prepare(`SELECT * FROM users WHERE ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`)
+      .bind(...binds, pageSize, offset)
+      .all(),
+    env.TTS_DB.prepare(`SELECT COUNT(*) AS total FROM users WHERE ${where}`).bind(...binds).first(),
+  ]);
+  return { users: rows.results || [], total: count?.total || 0 };
+}
+
+async function renderList(env, kind, page = 0) {
+  const current = Math.max(0, Number(page) || 0);
+  const { users, total } = await listUsers(env, kind, current);
+  const now = Math.floor(Date.now() / 1000);
+  const table = formatUserTable(LIST_TITLES[kind] || "Users", users, now, current, PAGE_SIZE);
+  const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const footer = total
+    ? `\n<i>${total} ခု · ${current + 1}/${pages}</i>`
+    : "";
+  return { text: table + footer, keyboard: listKeyboard(kind, current, total, PAGE_SIZE) };
+}
+
+async function settingsText(env) {
+  const db = await env.TTS_DB.prepare("SELECT 1 AS ok").first().then(() => true).catch(() => false);
+  return formatSettings({
+    db,
+    mail: Boolean(env.RESEND_API_KEY),
+    bot: Boolean(env.TELEGRAM_BOT_TOKEN || env.TELE_BOT_TOKEN),
+    webhookSecret: Boolean(env.TELEGRAM_WEBHOOK_SECRET),
+    admins: adminIds(env),
+    requireGmail: env.REQUIRE_GMAIL === "1",
+  });
 }
 
 async function statsText(env) {
@@ -450,23 +492,23 @@ async function handleCallbackQuery(env, query) {
   }
 
   const { namespace, action, id } = parseCallback(query.data);
-  const now = Math.floor(Date.now() / 1000);
 
   if (namespace === "menu") {
     await answerCallback(env, query.id);
-    if (action === "users") {
-      return editMessage(env, chatId, messageId, formatUserList("👥 Active Users", await listUsers(env, "active"), now), MAIN_MENU);
-    }
-    if (action === "pending") {
-      return editMessage(env, chatId, messageId, formatUserList("⏳ Pending", await listUsers(env, "pending"), now), MAIN_MENU);
+    if (["users", "pending", "online"].includes(action)) {
+      const view = await renderList(env, action, id);
+      return editMessage(env, chatId, messageId, view.text, view.keyboard);
     }
     if (action === "stats") {
       return editMessage(env, chatId, messageId, await statsText(env), MAIN_MENU);
     }
+    if (action === "settings") {
+      return editMessage(env, chatId, messageId, await settingsText(env), MAIN_MENU);
+    }
     if (action === "help") {
       return editMessage(env, chatId, messageId, helpText(), MAIN_MENU);
     }
-    return editMessage(env, chatId, messageId, "<b>Myanmar TTS App admin</b>", MAIN_MENU);
+    return editMessage(env, chatId, messageId, "<b>Myanmar TTS App admin</b>\n\nMenu ကို ရွေးပါ။", MAIN_MENU);
   }
 
   if (namespace === "act") {
@@ -501,17 +543,21 @@ async function processTelegramUpdate(env, update) {
     return;
   }
 
-  const now = Math.floor(Date.now() / 1000);
   switch (command) {
     case "/start":
     case "/menu":
       return sendMessage(env, chatId, "<b>Myanmar TTS App admin</b>\n\nMenu ကို ရွေးပါ။", MAIN_MENU);
     case "/users":
-      return sendMessage(env, chatId, formatUserList("👥 Active Users", await listUsers(env, "active"), now), MAIN_MENU);
     case "/pending":
-      return sendMessage(env, chatId, formatUserList("⏳ Pending", await listUsers(env, "pending"), now), MAIN_MENU);
+    case "/online": {
+      const kind = command.slice(1);
+      const view = await renderList(env, kind, 0);
+      return sendMessage(env, chatId, view.text, view.keyboard);
+    }
     case "/stats":
       return sendMessage(env, chatId, await statsText(env), MAIN_MENU);
+    case "/settings":
+      return sendMessage(env, chatId, await settingsText(env), MAIN_MENU);
     default:
       return sendMessage(env, chatId, helpText(), MAIN_MENU);
   }

@@ -5,9 +5,10 @@ import {
   MAIN_MENU,
   approvalKeyboard,
   approvalMessage,
+  formatSettings,
   formatStats,
-  formatUserList,
-  formatUserRow,
+  formatUserTable,
+  listKeyboard,
   isAdmin,
   parseCallback,
   presence,
@@ -33,23 +34,63 @@ test("presence shows online inside the five minute window", () => {
   assert.equal(presence({ last_seen_at: 0 }, NOW), "⚪");
 });
 
-test("a user row carries number, name, start date, gmail and status", () => {
-  const row = formatUserRow(1, user, NOW);
-  assert.match(row, /^1\. 🟢/);
-  assert.match(row, /@aung/);
-  assert.match(row, /\d{4}-\d{2}-\d{2}/);
-  assert.match(row, /aung@gmail\.com/);
-  assert.match(row, /pending/);
+function tableLines(text) {
+  return text.split("<pre>")[1].replace("</pre>", "").split("\n");
+}
+
+test("the user list renders as a fixed-width table", () => {
+  const text = formatUserTable("👥 Active Users", [user], NOW);
+  assert.ok(text.startsWith("<b>👥 Active Users</b>\n<pre>"));
+  const [header, divider, row] = tableLines(text);
+  assert.match(header, /^# +User +Start +Gmail +Status$/);
+  assert.match(divider, /^─+$/);
+  assert.match(row, /^1 +@aung +\d{4}-\d{2}-\d{2} +aung@gmail\.com +🟢 pending$/);
 });
 
-test("a row falls back to the email local part when there is no username", () => {
-  const row = formatUserRow(2, { ...user, telegram_username: null, display_name: null }, NOW);
-  assert.match(row, /2\. 🟢 aung · /);
+test("the name and gmail columns line up with the header", () => {
+  const [header, , row] = tableLines(formatUserTable("Users", [user], NOW));
+  assert.equal(row.indexOf("@aung"), header.indexOf("User"));
+  assert.equal(row.indexOf("aung@gmail.com"), header.indexOf("Gmail"));
+  assert.equal(row.indexOf("2027-01-14"), header.indexOf("Start"));
+});
+
+test("table rows fall back to the email local part", () => {
+  const anon = { ...user, telegram_username: null, display_name: null };
+  const [header, , row] = tableLines(formatUserTable("Users", [anon], NOW));
+  assert.equal(row.indexOf("aung "), header.indexOf("User"));
+});
+
+test("long addresses are clipped so the columns keep their width", () => {
+  const long = { ...user, email: "a-very-long-address-that-overflows@gmail.com" };
+  const [, , row] = tableLines(formatUserTable("Users", [long], NOW));
+  assert.ok(row.includes("…"));
+  assert.ok(!row.includes("overflows@gmail.com"));
 });
 
 test("empty lists say so instead of rendering a header only", () => {
-  assert.match(formatUserList("👥 Active Users", [], NOW), /စာရင်း မရှိပါ/);
-  assert.match(formatUserList("👥 Active Users", [user], NOW), /aung@gmail\.com/);
+  assert.match(formatUserTable("👥 Active Users", [], NOW), /စာရင်း မရှိပါ/);
+});
+
+test("pagination buttons appear only when there is another page", () => {
+  const first = listKeyboard("users", 0, 25).inline_keyboard[0].map((b) => b.callback_data);
+  assert.deepEqual(first, ["menu:home", "menu:users:1"]);
+
+  const middle = listKeyboard("users", 1, 25).inline_keyboard[0].map((b) => b.callback_data);
+  assert.deepEqual(middle, ["menu:users:0", "menu:home", "menu:users:2"]);
+
+  const last = listKeyboard("users", 2, 25).inline_keyboard[0].map((b) => b.callback_data);
+  assert.deepEqual(last, ["menu:users:1", "menu:home"]);
+
+  const single = listKeyboard("users", 0, 4).inline_keyboard[0].map((b) => b.callback_data);
+  assert.deepEqual(single, ["menu:home"]);
+});
+
+test("settings lists each switch", () => {
+  const text = formatSettings({ db: true, mail: false, bot: true, webhookSecret: false, admins: ["1"], requireGmail: true });
+  assert.match(text, /✅  D1 database/);
+  assert.match(text, /❌  Mail provider/);
+  assert.match(text, /✅  Admin chat ids: 1/);
+  assert.match(text, /Gmail only: on/);
 });
 
 test("stats render every bucket", () => {
@@ -69,9 +110,16 @@ test("approval keyboards carry accept, reject and delete actions", () => {
   assert.ok(active.includes("act:delete:u-1"));
 });
 
-test("the main menu exposes the four admin views", () => {
+test("the main menu exposes the six admin views", () => {
   const data = MAIN_MENU.inline_keyboard.flat().map((button) => button.callback_data);
-  assert.deepEqual(data, ["menu:users", "menu:pending", "menu:stats", "menu:help"]);
+  assert.deepEqual(data, [
+    "menu:users",
+    "menu:pending",
+    "menu:online",
+    "menu:stats",
+    "menu:settings",
+    "menu:help",
+  ]);
 });
 
 test("callback data parses into namespace, action and id", () => {
