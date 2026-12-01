@@ -9,6 +9,7 @@ WORKDIR /app
 COPY pyproject.toml ./
 COPY myanmar_tts ./myanmar_tts
 COPY nara ./nara
+COPY recap ./recap
 
 RUN pip install . \
  && pip install "misaki==0.9.4" "phonemizer-fork==3.3.2" "espeakng-loader==0.2.4" \
